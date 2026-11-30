@@ -1,6 +1,14 @@
 package com.smartengineering.desktop;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.smartengineering.desktop.service.DashboardApiService;
+import com.smartengineering.desktop.navigation.SidebarNavigation;
+import com.smartengineering.desktop.screens.CareerExplorationView;
+import com.smartengineering.desktop.screens.LearningResourcesView;
+import com.smartengineering.desktop.screens.LearningRoadmapView;
+import com.smartengineering.desktop.screens.MyProgressView;
+import com.smartengineering.desktop.screens.StudyScheduleView;
+
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
@@ -9,10 +17,7 @@ import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-
-import com.fasterxml.jackson.databind.JsonNode;
 
 public class DashboardView {
 
@@ -21,7 +26,6 @@ public class DashboardView {
     private final BorderPane root;
     private final DashboardApiService apiClient;
 
-    // Dashboard statistics
     private final Label roadmapValue = new Label("Loading...");
     private final Label taskValue = new Label("Loading...");
     private final Label completedValue = new Label("Loading...");
@@ -40,10 +44,9 @@ public class DashboardView {
 
         root.setStyle("-fx-background-color: #F4F6FB;");
 
-        root.setLeft(createSidebar());
-        root.setCenter(createMainContent());
+        root.setLeft(new SidebarNavigation(this::navigateTo));
+        root.setCenter(createDashboardContent());
 
-        // Load real information for test user ID 1
         loadDashboard(TEST_USER_ID);
     }
 
@@ -51,108 +54,44 @@ public class DashboardView {
         return root;
     }
 
-    // Left navigation sidebar
-    private VBox createSidebar() {
+    private void navigateTo(SidebarNavigation.Screen screen) {
+        Parent content;
 
-        VBox sidebar = new VBox(25);
-
-        sidebar.setPadding(new Insets(30, 20, 25, 20));
-        sidebar.setPrefWidth(230);
-
-        sidebar.setStyle("-fx-background-color: #172554;");
-
-        Label logo = new Label("SMART ROADMAP");
-
-        logo.setStyle(
-                "-fx-text-fill: white;" +
-                "-fx-font-size: 19px;" +
-                "-fx-font-weight: bold;"
-        );
-
-        Label subtitle = new Label(
-                "Engineering Student Portal"
-        );
-
-        subtitle.setStyle(
-                "-fx-text-fill: #A5B4FC;" +
-                "-fx-font-size: 11px;"
-        );
-
-        VBox branding = new VBox(7, logo, subtitle);
-
-        Label menuTitle = new Label("MAIN MENU");
-
-        menuTitle.setStyle(
-                "-fx-text-fill: #94A3B8;" +
-                "-fx-font-size: 11px;" +
-                "-fx-font-weight: bold;"
-        );
-
-        VBox menu = new VBox(18);
-
-        String[] menuItems = {
-                "▦   Dashboard",
-                "◎   Career Exploration",
-                "◇   Learning Roadmap",
-                "▤   Learning Resources",
-                "▣   Study Schedule",
-                "▥   My Progress"
-        };
-
-        for (String item : menuItems) {
-
-            Label menuItem = new Label(item);
-
-            menuItem.setStyle(
-                    "-fx-text-fill: #E2E8F0;" +
-                    "-fx-font-size: 14px;" +
-                    "-fx-padding: 10 8 10 8;"
-            );
-
-            if (item.contains("Dashboard")) {
-
-                menuItem.setStyle(
-                        "-fx-text-fill: white;" +
-                        "-fx-font-size: 14px;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-background-color: #334B85;" +
-                        "-fx-background-radius: 7;" +
-                        "-fx-padding: 10 8 10 8;"
+        switch (screen) {
+            case DASHBOARD:
+                content = createDashboardContent();
+                break;
+            case CAREER_EXPLORATION:
+                content = new CareerExplorationView().getView();
+                break;
+            case LEARNING_ROADMAP:
+                content = new LearningRoadmapView().getView();
+                break;
+            case LEARNING_RESOURCES:
+                content = new LearningResourcesView().getView();
+                break;
+            case STUDY_SCHEDULE:
+                content = new StudyScheduleView().getView();
+                break;
+            case MY_PROGRESS:
+                content = new MyProgressView(apiClient, TEST_USER_ID).getView();
+                break;
+            default:
+                throw new IllegalArgumentException(
+                        "Unsupported screen: " + screen
                 );
-            }
-
-            menu.getChildren().add(menuItem);
         }
 
-        Region spacer = new Region();
-        VBox.setVgrow(spacer, Priority.ALWAYS);
-
-        Label footer = new Label(
-                "Smart Engineering Roadmap\nVersion 1.0"
-        );
-
-        footer.setStyle(
-                "-fx-text-fill: #94A3B8;" +
-                "-fx-font-size: 11px;"
-        );
-
-        sidebar.getChildren().addAll(
-                branding, menuTitle, menu, spacer, footer
-        );
-
-        return sidebar;
+        root.setCenter(content);
     }
 
-    // Main dashboard content
-    private VBox createMainContent() {
+    // Build the original dashboard screen.
+    private VBox createDashboardContent() {
 
         VBox content = new VBox(25);
-
         content.setPadding(new Insets(35));
 
-        Label welcome = new Label(
-                "Welcome to Your Dashboard!"
-        );
+        Label welcome = new Label("Welcome to Your Dashboard!");
 
         welcome.setStyle(
                 "-fx-font-size: 27px;" +
@@ -161,8 +100,7 @@ public class DashboardView {
         );
 
         Label description = new Label(
-                "Plan your learning, manage your time " +
-                "and track your progress."
+                "Plan your learning, manage your time and track your progress."
         );
 
         description.setStyle(
@@ -172,38 +110,28 @@ public class DashboardView {
 
         VBox heading = new VBox(8, welcome, description);
 
-        // Statistics cards
         GridPane cards = new GridPane();
 
         cards.setHgap(15);
         cards.setVgap(15);
 
         cards.add(createCard(
-                "Total Roadmaps",
-                roadmapValue,
-                "Career learning paths"
+                "Total Roadmaps", roadmapValue, "Career learning paths"
         ), 0, 0);
 
         cards.add(createCard(
-                "Study Tasks",
-                taskValue,
-                "Tasks assigned"
+                "Study Tasks", taskValue, "Tasks assigned"
         ), 1, 0);
 
         cards.add(createCard(
-                "Completed Tasks",
-                completedValue,
-                "Tasks finished"
+                "Completed Tasks", completedValue, "Tasks finished"
         ), 2, 0);
 
         cards.add(createCard(
-                "Learning Resources",
-                resourceValue,
-                "Resources tracked"
+                "Learning Resources", resourceValue, "Resources tracked"
         ), 3, 0);
 
         for (int i = 0; i < 4; i++) {
-
             javafx.scene.layout.ColumnConstraints column =
                     new javafx.scene.layout.ColumnConstraints();
 
@@ -213,19 +141,15 @@ public class DashboardView {
             cards.getColumnConstraints().add(column);
         }
 
-        // Overall progress
         VBox progressBox = new VBox(15);
 
         progressBox.setPadding(new Insets(22));
-
         progressBox.setStyle(
                 "-fx-background-color: white;" +
                 "-fx-background-radius: 12;"
         );
 
-        Label progressTitle = new Label(
-                "Overall Learning Progress"
-        );
+        Label progressTitle = new Label("Overall Learning Progress");
 
         progressTitle.setStyle(
                 "-fx-font-size: 18px;" +
@@ -239,10 +163,7 @@ public class DashboardView {
                 "-fx-text-fill: #2563EB;"
         );
 
-        overallProgress.setMaxWidth(
-                Double.MAX_VALUE
-        );
-
+        overallProgress.setMaxWidth(Double.MAX_VALUE);
         overallProgress.setPrefHeight(15);
 
         progressBox.getChildren().addAll(
@@ -251,19 +172,15 @@ public class DashboardView {
                 overallProgress
         );
 
-        // Today's schedule information
         VBox scheduleBox = new VBox(15);
 
         scheduleBox.setPadding(new Insets(22));
-
         scheduleBox.setStyle(
                 "-fx-background-color: white;" +
                 "-fx-background-radius: 12;"
         );
 
-        Label scheduleTitle = new Label(
-                "Today's Study Schedule"
-        );
+        Label scheduleTitle = new Label("Today's Study Schedule");
 
         scheduleTitle.setStyle(
                 "-fx-font-size: 18px;" +
@@ -297,7 +214,7 @@ public class DashboardView {
         return content;
     }
 
-    // Reusable statistics card
+    // Reusable statistics card.
     private VBox createCard(
             String title,
             Label valueLabel,
@@ -342,45 +259,42 @@ public class DashboardView {
         return card;
     }
 
-    // Fetch dashboard data from Spring Boot
+    // Fetch dashboard information from Spring Boot.
     private void loadDashboard(long userId) {
 
-        // DashboardApiService uses sendAsync, so the request does not block the JavaFX thread.
         apiClient.getDashboardSummary(userId)
-                .thenAccept(data -> {
-
-                    Platform.runLater(() -> updateDashboard(data));
-
-                })
+                .thenAccept(data -> Platform.runLater(
+                        () -> updateDashboard(data)
+                ))
                 .exceptionally(error -> {
 
                     Platform.runLater(() -> {
+
                         roadmapValue.setText("Unavailable");
                         taskValue.setText("Unavailable");
                         completedValue.setText("Unavailable");
                         resourceValue.setText("Unavailable");
                         progressValue.setText("Unavailable");
-                        scheduleValue.setText("Study schedule unavailable.");
+
+                        scheduleValue.setText(
+                                "Study schedule unavailable."
+                        );
 
                         statusLabel.setText(
-                                "Dashboard data is unavailable. " +
                                 "Please check that the backend is running."
                         );
 
                         statusLabel.setStyle(
                                 "-fx-text-fill: #DC2626;"
                         );
-
                     });
 
-                    // Keep the failure visible in the console for troubleshooting.
                     error.printStackTrace();
-
                     return null;
                 });
     }
 
-    // Update dashboard using actual API values
+    // Update dashboard using actual API values.
     private void updateDashboard(JsonNode data) {
 
         int totalRoadmaps =
@@ -401,27 +315,15 @@ public class DashboardView {
         double progress =
                 data.path("overallProgress").asDouble(0);
 
-        roadmapValue.setText(
-                String.valueOf(totalRoadmaps)
-        );
-
-        taskValue.setText(
-                String.valueOf(totalTasks)
-        );
-
-        completedValue.setText(
-                String.valueOf(completedTasks)
-        );
-
-        resourceValue.setText(
-                String.valueOf(totalResources)
-        );
+        roadmapValue.setText(String.valueOf(totalRoadmaps));
+        taskValue.setText(String.valueOf(totalTasks));
+        completedValue.setText(String.valueOf(completedTasks));
+        resourceValue.setText(String.valueOf(totalResources));
 
         progressValue.setText(
                 String.format("%.1f%%", progress)
         );
 
-        // ProgressBar accepts values between 0 and 1
         overallProgress.setProgress(
                 Math.max(0, Math.min(1, progress / 100.0))
         );

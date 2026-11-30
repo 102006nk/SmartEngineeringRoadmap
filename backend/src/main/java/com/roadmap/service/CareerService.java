@@ -9,6 +9,7 @@ import com.roadmap.model.Skill;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class CareerService {
@@ -37,7 +38,62 @@ public class CareerService {
                         "Data Visualization")),
 
         Map.entry("web developer",
-                List.of("HTML", "CSS", "JavaScript")),
+                List.of("HTML", "CSS", "JavaScript",
+                        "React", "Responsive Design",
+                        "Git")),
+
+        Map.entry("full stack developer",
+                List.of("HTML", "CSS", "JavaScript",
+                        "React", "Node.js", "Express.js",
+                        "REST API", "SQL", "Git")),
+
+        Map.entry("full stack engineer",
+                List.of("HTML", "CSS", "JavaScript",
+                        "React", "Node.js", "Express.js",
+                        "REST API", "SQL", "Git")),
+
+        Map.entry("frontend developer",
+                List.of("HTML", "CSS", "JavaScript",
+                        "React", "Responsive Design",
+                        "Git")),
+
+        Map.entry("backend developer",
+                List.of("Java", "Python", "Node.js",
+                        "SQL", "REST API", "Git")),
+
+        Map.entry("software engineer",
+                List.of("Programming", "Data Structures",
+                        "Algorithms", "OOP", "Git",
+                        "SQL")),
+
+        Map.entry("data scientist",
+                List.of("Python", "Statistics",
+                        "Machine Learning", "SQL",
+                        "Data Visualization")),
+
+        Map.entry("machine learning engineer",
+                List.of("Python", "Machine Learning",
+                        "Deep Learning", "Statistics",
+                        "Data Structures")),
+
+        Map.entry("devops engineer",
+                List.of("Linux", "Git", "Docker",
+                        "CI/CD", "Cloud Computing",
+                        "Networking")),
+
+        Map.entry("cloud engineer",
+                List.of("Linux", "Networking",
+                        "Cloud Computing", "Docker",
+                        "Security")),
+
+        Map.entry("mobile app developer",
+                List.of("Java", "Kotlin", "Swift",
+                        "Mobile Development", "Git")),
+
+        Map.entry("qa engineer",
+                List.of("Software Testing",
+                        "Test Automation", "Java",
+                        "Python", "SQL")),
 
         Map.entry("cybersecurity engineer",
                 List.of("Networking", "Linux", "Security")),
@@ -81,29 +137,50 @@ public class CareerService {
             return matchedSkills;
         }
 
-        List<String> keywords = CAREER_SKILLS.get(
-                careerName.trim().toLowerCase());
+        List<String> keywords = findCareerSkills(careerName);
 
         if (keywords == null) {
             return matchedSkills;
         }
 
         List<Skill> allSkills = skillDAO.getAllSkills();
+        List<String> normalizedKeywords = keywords.stream()
+                .map(CareerService::normalize)
+                .toList();
 
         for (Skill skill : allSkills) {
-
-            for (String keyword : keywords) {
-
-                if (skill.getSkillName()
-                        .trim()
-                        .equalsIgnoreCase(keyword.trim())) {
-
-                    matchedSkills.add(skill);
-                    break;
-                }
+            String skillName = normalize(skill.getSkillName());
+            if (normalizedKeywords.contains(skillName)) {
+                matchedSkills.add(skill);
             }
         }
 
         return matchedSkills;
+    }
+
+    private List<String> findCareerSkills(String careerName) {
+        String normalizedCareer = normalize(careerName);
+
+        return CAREER_SKILLS.entrySet().stream()
+                .filter(entry ->
+                        normalizedCareer.contains(
+                                normalize(entry.getKey())))
+                .max((first, second) ->
+                        Integer.compare(
+                                normalize(first.getKey()).length(),
+                                normalize(second.getKey()).length()))
+                .map(Map.Entry::getValue)
+                .orElse(null);
+    }
+
+    private static String normalize(String value) {
+        if (value == null) {
+            return "";
+        }
+
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9+#]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
     }
 }

@@ -151,6 +151,9 @@ public class CareerView {
             descriptionArea.setText(
                     newValue.getDescription());
 
+            skillsList.getItems().clear();
+            message.setText("");
+
             try {
 
                 List<Skill> skills =
@@ -158,7 +161,11 @@ public class CareerView {
                         .getRequiredSkillsForCareer(
                                 newValue.getCareerName());
 
-                skillsList.getItems().clear();
+                if (skills.isEmpty()) {
+                    message.setText(
+                            "No matching skills found. Check the career mapping and skills catalog.");
+                    return;
+                }
 
                 for (Skill skill : skills) {
 

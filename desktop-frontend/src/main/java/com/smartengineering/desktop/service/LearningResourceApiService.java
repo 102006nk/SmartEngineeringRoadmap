@@ -2,6 +2,7 @@ package com.smartengineering.desktop.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.LearningResource;
 import com.smartengineering.desktop.model.ResourceProgress;
 
@@ -22,19 +23,20 @@ public class LearningResourceApiService {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private final AuthSession session;
 
-    public LearningResourceApiService() {
+    public LearningResourceApiService(AuthSession session) {
+        this.session = java.util.Objects.requireNonNull(session);
         httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
         objectMapper = new ObjectMapper();
     }
 
-    public CompletableFuture<List<LearningResource>> getResources(long userId) {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + "/user/" + userId))
-                .timeout(REQUEST_TIMEOUT)
-                .header("Accept", "application/json")
+    public CompletableFuture<List<LearningResource>> getResources() {
+        HttpRequest request = requestBuilder(
+                "/user/" + session.userId()
+        )
                 .GET()
                 .build();
 
@@ -63,7 +65,6 @@ public class LearningResourceApiService {
     }
 
     public CompletableFuture<ResourceProgress> updateProgress(
-            long userId,
             int resourceId,
             boolean isBookmarked,
             String completionStatus) {
@@ -77,14 +78,9 @@ public class LearningResourceApiService {
             return CompletableFuture.failedFuture(exception);
         }
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(
-                        BASE_URL + "/user/" + userId + "/" + resourceId +
-                                "/progress"
-                ))
-                .timeout(REQUEST_TIMEOUT)
-                .header("Accept", "application/json")
-                .header("Content-Type", "application/json")
+        HttpRequest request = requestBuilder(
+                "/user/" + session.userId() + "/" + resourceId + "/progress"
+        )
                 .PUT(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
 
@@ -103,6 +99,18 @@ public class LearningResourceApiService {
                         throw new CompletionException(exception);
                     }
                 });
+    }
+
+    private HttpRequest.Builder requestBuilder(String path) {
+        return HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + path))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header(
+                        "Authorization",
+                        "Bearer " + session.accessToken()
+                );
     }
 
     private void requireSuccess(HttpResponse<String> response) {

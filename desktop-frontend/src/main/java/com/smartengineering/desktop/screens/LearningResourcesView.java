@@ -1,5 +1,6 @@
 package com.smartengineering.desktop.screens;
 
+import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.LearningResource;
 import com.smartengineering.desktop.service.LearningResourceApiService;
 
@@ -25,7 +26,6 @@ import javafx.scene.layout.VBox;
 
 public class LearningResourcesView {
 
-    private static final long TEST_USER_ID = 1L;
     private static final String ALL_TYPES = "All types";
     private static final List<String> RESOURCE_TYPES = List.of(
             "VIDEO",
@@ -53,8 +53,8 @@ public class LearningResourcesView {
     private Label lastAccessedLabel;
     private Label detailsStatusLabel;
 
-    public LearningResourcesView() {
-        apiService = new LearningResourceApiService();
+    public LearningResourcesView(AuthSession session) {
+        apiService = new LearningResourceApiService(session);
         root = new BorderPane();
         root.setStyle("-fx-background-color: #F4F6FB;");
 
@@ -139,7 +139,7 @@ public class LearningResourcesView {
         refreshButton.setDisable(true);
         typeFilter.setDisable(true);
 
-        apiService.getResources(TEST_USER_ID).whenComplete((loadedResources, error) ->
+        apiService.getResources().whenComplete((loadedResources, error) ->
                 Platform.runLater(() -> {
                     refreshButton.setDisable(false);
                     typeFilter.setDisable(false);
@@ -373,7 +373,6 @@ public class LearningResourcesView {
         setDetailStatusStyle(false);
 
         apiService.updateProgress(
-                TEST_USER_ID,
                 resourceBeingUpdated.resourceId(),
                 isBookmarked,
                 completionStatus.name()

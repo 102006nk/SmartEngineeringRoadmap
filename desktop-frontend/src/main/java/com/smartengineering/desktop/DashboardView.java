@@ -1,6 +1,7 @@
 package com.smartengineering.desktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.service.DashboardApiService;
 import com.smartengineering.desktop.navigation.SidebarNavigation;
 import com.smartengineering.desktop.screens.CareerExplorationView;
@@ -21,10 +22,9 @@ import javafx.scene.layout.VBox;
 
 public class DashboardView {
 
-    private static final long TEST_USER_ID = 1L;
-
     private final BorderPane root;
     private final DashboardApiService apiClient;
+    private final AuthSession session;
 
     private final Label roadmapValue = new Label("Loading...");
     private final Label taskValue = new Label("Loading...");
@@ -37,17 +37,21 @@ public class DashboardView {
     private final Label scheduleValue = new Label("Loading...");
     private final Label statusLabel = new Label("Connecting to server...");
 
-    public DashboardView() {
-
+    public DashboardView(AuthSession session, Runnable onLogout) {
+        this.session = java.util.Objects.requireNonNull(session);
         root = new BorderPane();
-        apiClient = new DashboardApiService();
+        apiClient = new DashboardApiService(session);
 
         root.setStyle("-fx-background-color: #F4F6FB;");
 
-        root.setLeft(new SidebarNavigation(this::navigateTo));
+        root.setLeft(new SidebarNavigation(
+                this::navigateTo,
+                session.name(),
+                onLogout
+        ));
         root.setCenter(createDashboardContent());
 
-        loadDashboard(TEST_USER_ID);
+        loadDashboard();
     }
 
     public Parent getView() {
@@ -60,21 +64,22 @@ public class DashboardView {
         switch (screen) {
             case DASHBOARD:
                 content = createDashboardContent();
+                loadDashboard();
                 break;
             case CAREER_EXPLORATION:
                 content = new CareerExplorationView().getView();
                 break;
             case LEARNING_ROADMAP:
-                content = new LearningRoadmapView().getView();
+                content = new LearningRoadmapView(session).getView();
                 break;
             case LEARNING_RESOURCES:
-                content = new LearningResourcesView().getView();
+                content = new LearningResourcesView(session).getView();
                 break;
             case STUDY_SCHEDULE:
-                content = new StudyScheduleView().getView();
+                content = new StudyScheduleView(session).getView();
                 break;
             case MY_PROGRESS:
-                content = new MyProgressView(apiClient, TEST_USER_ID).getView();
+                content = new MyProgressView(apiClient).getView();
                 break;
             default:
                 throw new IllegalArgumentException(
@@ -180,7 +185,7 @@ public class DashboardView {
                 "-fx-background-radius: 12;"
         );
 
-        Label scheduleTitle = new Label("Today's Study Schedule");
+        Label scheduleTitle = new Label("Study Schedule Overview");
 
         scheduleTitle.setStyle(
                 "-fx-font-size: 18px;" +
@@ -260,9 +265,9 @@ public class DashboardView {
     }
 
     // Fetch dashboard information from Spring Boot.
-    private void loadDashboard(long userId) {
+    private void loadDashboard() {
 
-        apiClient.getDashboardSummary(userId)
+        apiClient.getDashboardSummary()
                 .thenAccept(data -> Platform.runLater(
                         () -> updateDashboard(data)
                 ))
@@ -309,9 +314,6 @@ public class DashboardView {
         int totalResources =
                 data.path("totalResources").asInt(0);
 
-        int pendingTasks =
-                data.path("pendingTasks").asInt(0);
-
         double progress =
                 data.path("overallProgress").asDouble(0);
 
@@ -328,8 +330,16 @@ public class DashboardView {
                 Math.max(0, Math.min(1, progress / 100.0))
         );
 
+        int todaySchedules =
+                data.path("todayScheduleCount").asInt(0);
+        int upcomingSchedules =
+                data.path("upcomingScheduleCount").asInt(0);
+        int completedSchedules =
+                data.path("completedScheduleCount").asInt(0);
         scheduleValue.setText(
-                "Pending study tasks: " + pendingTasks
+                "Today: " + todaySchedules +
+                        " · Upcoming: " + upcomingSchedules +
+                        " · Completed: " + completedSchedules
         );
 
         statusLabel.setText(

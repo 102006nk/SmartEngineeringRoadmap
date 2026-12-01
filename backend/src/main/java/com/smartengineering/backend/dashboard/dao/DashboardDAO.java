@@ -51,7 +51,21 @@ public class DashboardDAO {
                 (SELECT COUNT(*)
                  FROM student_resource_progress
                  WHERE user_id = ?
-                 AND completion_status = 'COMPLETED') AS completed_resources
+                 AND completion_status = 'COMPLETED') AS completed_resources,
+                (SELECT COUNT(*)
+                 FROM study_schedules
+                 WHERE user_id = ?
+                 AND study_date = CURRENT_DATE) AS today_schedule_count,
+
+                (SELECT COUNT(*)
+                 FROM study_schedules
+                 WHERE user_id = ?
+                 AND study_date > CURRENT_DATE) AS upcoming_schedule_count,
+
+                (SELECT COUNT(*)
+                 FROM study_schedules
+                 WHERE user_id = ?
+                 AND status = 'COMPLETED') AS completed_schedule_count
             """;
 
         return jdbcTemplate.queryForObject(sql, (rs, rowNum) -> {
@@ -67,10 +81,22 @@ public class DashboardDAO {
 
             summary.setTotalResources(rs.getInt("total_resources"));
             summary.setCompletedResources(rs.getInt("completed_resources"));
+            summary.setTodayScheduleCount(
+                    rs.getInt("today_schedule_count")
+            );
+            summary.setUpcomingScheduleCount(
+                    rs.getInt("upcoming_schedule_count")
+            );
+            summary.setCompletedScheduleCount(
+                    rs.getInt("completed_schedule_count")
+            );
 
             return summary;
 
         },
+        userId,
+        userId,
+        userId,
         userId,
         userId,
         userId,

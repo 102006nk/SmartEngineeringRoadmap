@@ -2,6 +2,7 @@ package com.smartengineering.desktop.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.Roadmap;
 
 import java.io.IOException;
@@ -22,19 +23,25 @@ public class RoadmapApiService {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private final AuthSession session;
 
-    public RoadmapApiService() {
+    public RoadmapApiService(AuthSession session) {
+        this.session = java.util.Objects.requireNonNull(session);
         httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
         objectMapper = new ObjectMapper();
     }
 
-    public CompletableFuture<List<Roadmap>> getRoadmaps(long userId) {
+    public CompletableFuture<List<Roadmap>> getRoadmaps() {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + userId))
+                .uri(URI.create(BASE_URL + session.userId()))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
+                .header(
+                        "Authorization",
+                        "Bearer " + session.accessToken()
+                )
                 .GET()
                 .build();
 

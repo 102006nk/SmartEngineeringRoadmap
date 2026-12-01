@@ -2,6 +2,7 @@ package com.smartengineering.desktop.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartengineering.desktop.model.AuthSession;
 
 import java.io.IOException;
 import java.net.URI;
@@ -19,36 +20,44 @@ public class DashboardApiService {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private final AuthSession session;
 
-    public DashboardApiService() {
+    public DashboardApiService(AuthSession session) {
+        this.session = java.util.Objects.requireNonNull(session);
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
         this.objectMapper = new ObjectMapper();
     }
 
-    public CompletableFuture<JsonNode> getDashboardSummary(long userId) {
-        return get("/" + userId, DashboardSummary.class)
+    public CompletableFuture<JsonNode> getDashboardSummary() {
+        return get("", DashboardSummary.class)
                 .thenApply(summary -> objectMapper.<JsonNode>valueToTree(summary));
     }
 
-    public CompletableFuture<ProgressSummary> getRoadmapProgress(long userId) {
-        return get("/" + userId + "/roadmap", ProgressSummary.class);
+    public CompletableFuture<ProgressSummary> getRoadmapProgress() {
+        return get("/roadmap", ProgressSummary.class);
     }
 
-    public CompletableFuture<ProgressSummary> getTaskProgress(long userId) {
-        return get("/" + userId + "/tasks", ProgressSummary.class);
+    public CompletableFuture<ProgressSummary> getTaskProgress() {
+        return get("/tasks", ProgressSummary.class);
     }
 
-    public CompletableFuture<ProgressSummary> getResourceProgress(long userId) {
-        return get("/" + userId + "/resources", ProgressSummary.class);
+    public CompletableFuture<ProgressSummary> getResourceProgress() {
+        return get("/resources", ProgressSummary.class);
     }
 
     private <T> CompletableFuture<T> get(String endpoint, Class<T> responseType) {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + endpoint))
+                .uri(URI.create(
+                        BASE_URL + "/" + session.userId() + endpoint
+                ))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
+                .header(
+                        "Authorization",
+                        "Bearer " + session.accessToken()
+                )
                 .GET()
                 .build();
 
@@ -80,6 +89,9 @@ public class DashboardApiService {
             int pendingTasks,
             int totalResources,
             int completedResources,
+            int todayScheduleCount,
+            int upcomingScheduleCount,
+            int completedScheduleCount,
             double overallProgress
     ) {
     }

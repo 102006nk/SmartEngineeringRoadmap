@@ -14,11 +14,9 @@ import javafx.scene.layout.VBox;
 public class MyProgressView {
 
     private final DashboardApiService apiClient;
-    private final long userId;
 
-    public MyProgressView(DashboardApiService apiClient, long userId) {
+    public MyProgressView(DashboardApiService apiClient) {
         this.apiClient = apiClient;
-        this.userId = userId;
     }
 
     public Parent getView() {
@@ -76,15 +74,15 @@ public class MyProgressView {
         );
 
         loadProgress(
-                apiClient.getRoadmapProgress(userId),
+                apiClient.getRoadmapProgress(),
                 roadmap
         );
         loadProgress(
-                apiClient.getTaskProgress(userId),
+                apiClient.getTaskProgress(),
                 tasks
         );
         loadProgress(
-                apiClient.getResourceProgress(userId),
+                apiClient.getResourceProgress(),
                 resources
         );
 

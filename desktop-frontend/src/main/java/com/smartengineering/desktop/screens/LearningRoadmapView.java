@@ -1,5 +1,6 @@
 package com.smartengineering.desktop.screens;
 
+import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.Roadmap;
 import com.smartengineering.desktop.service.RoadmapApiService;
 
@@ -16,8 +17,6 @@ import javafx.scene.layout.VBox;
 
 public class LearningRoadmapView {
 
-    private static final long TEST_USER_ID = 1L;
-
     private final RoadmapApiService apiService;
     private final BorderPane root;
     private final VBox browseView;
@@ -25,8 +24,8 @@ public class LearningRoadmapView {
     private final Label statusLabel;
     private final Button refreshButton;
 
-    public LearningRoadmapView() {
-        apiService = new RoadmapApiService();
+    public LearningRoadmapView(AuthSession session) {
+        apiService = new RoadmapApiService(session);
         root = new BorderPane();
         root.setStyle("-fx-background-color: #F4F6FB;");
 
@@ -102,7 +101,7 @@ public class LearningRoadmapView {
         roadmapCards.getChildren().clear();
         refreshButton.setDisable(true);
 
-        apiService.getRoadmaps(TEST_USER_ID).whenComplete((roadmaps, error) ->
+        apiService.getRoadmaps().whenComplete((roadmaps, error) ->
                 Platform.runLater(() -> {
                     refreshButton.setDisable(false);
 
@@ -121,7 +120,7 @@ public class LearningRoadmapView {
 
                     if (roadmaps.isEmpty()) {
                         statusLabel.setText(
-                                "No roadmaps are currently available for user 1."
+                                "No roadmaps are currently available for this account."
                         );
                         return;
                     }

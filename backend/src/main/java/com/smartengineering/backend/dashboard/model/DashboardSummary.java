@@ -12,6 +12,10 @@ public class DashboardSummary {
     private int totalResources;
     private int completedResources;
 
+    private int todayScheduleCount;
+    private int upcomingScheduleCount;
+    private int completedScheduleCount;
+
     private double overallProgress;
 
     public DashboardSummary() {
@@ -71,6 +75,30 @@ public class DashboardSummary {
 
     public void setCompletedResources(int completedResources) {
         this.completedResources = completedResources;
+    }
+
+    public int getTodayScheduleCount() {
+        return todayScheduleCount;
+    }
+
+    public void setTodayScheduleCount(int todayScheduleCount) {
+        this.todayScheduleCount = todayScheduleCount;
+    }
+
+    public int getUpcomingScheduleCount() {
+        return upcomingScheduleCount;
+    }
+
+    public void setUpcomingScheduleCount(int upcomingScheduleCount) {
+        this.upcomingScheduleCount = upcomingScheduleCount;
+    }
+
+    public int getCompletedScheduleCount() {
+        return completedScheduleCount;
+    }
+
+    public void setCompletedScheduleCount(int completedScheduleCount) {
+        this.completedScheduleCount = completedScheduleCount;
     }
 
     public double getOverallProgress() {

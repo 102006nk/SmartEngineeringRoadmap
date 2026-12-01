@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.DashboardSummaryResponse;
 
 import java.io.IOException;
@@ -17,8 +18,10 @@ public class DashboardApiClient {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private final AuthSession session;
 
-    public DashboardApiClient() {
+    public DashboardApiClient(AuthSession session) {
+        this.session = java.util.Objects.requireNonNull(session);
 
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -28,15 +31,19 @@ public class DashboardApiClient {
     }
 
     // Retrieve dashboard information for a student
-    public DashboardSummaryResponse getDashboardSummary(
-            long userId) throws IOException, InterruptedException {
+    public DashboardSummaryResponse getDashboardSummary()
+            throws IOException, InterruptedException {
 
-        String url = BASE_URL + "/" + userId;
+        String url = BASE_URL + "/" + session.userId();
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(15))
                 .header("Accept", "application/json")
+                .header(
+                        "Authorization",
+                        "Bearer " + session.accessToken()
+                )
                 .GET()
                 .build();
 

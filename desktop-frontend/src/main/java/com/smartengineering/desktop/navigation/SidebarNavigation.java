@@ -31,10 +31,15 @@ public class SidebarNavigation extends VBox {
             "-fx-cursor: hand;";
 
     private final Consumer<Screen> onNavigate;
+    private final Runnable onLogout;
     private Button selectedButton;
 
-    public SidebarNavigation(Consumer<Screen> onNavigate) {
+    public SidebarNavigation(
+            Consumer<Screen> onNavigate,
+            String userName,
+            Runnable onLogout) {
         this.onNavigate = Objects.requireNonNull(onNavigate);
+        this.onLogout = Objects.requireNonNull(onLogout);
 
         setSpacing(25);
         setPadding(new Insets(30, 20, 25, 20));
@@ -79,7 +84,28 @@ public class SidebarNavigation extends VBox {
                 "-fx-font-size: 11px;"
         );
 
-        getChildren().addAll(branding, menuTitle, menu, spacer, footer);
+        Label signedInAs = new Label("Signed in as " + userName);
+        signedInAs.setWrapText(true);
+        signedInAs.setStyle(
+                "-fx-text-fill: #CBD5E1;" +
+                "-fx-font-size: 11px;"
+        );
+
+        Button logoutButton = new Button("Sign out");
+        logoutButton.setMaxWidth(Double.MAX_VALUE);
+        logoutButton.setAlignment(Pos.CENTER_LEFT);
+        logoutButton.setStyle(DEFAULT_BUTTON_STYLE);
+        logoutButton.setOnAction(event -> this.onLogout.run());
+
+        getChildren().addAll(
+                branding,
+                menuTitle,
+                menu,
+                spacer,
+                signedInAs,
+                logoutButton,
+                footer
+        );
     }
 
     private void addMenuButton(VBox menu, Screen screen) {

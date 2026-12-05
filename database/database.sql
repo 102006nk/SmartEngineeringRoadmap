@@ -360,6 +360,7 @@ CREATE TABLE `study_tasks` (
   `task_id` int NOT NULL AUTO_INCREMENT,
   `user_id` int NOT NULL,
   `roadmap_id` int NOT NULL,
+  `roadmap_item_id` int DEFAULT NULL,
   `subject_id` int DEFAULT NULL,
   `task_title` varchar(150) NOT NULL,
   `description` text,
@@ -373,10 +374,12 @@ CREATE TABLE `study_tasks` (
   PRIMARY KEY (`task_id`),
   KEY `user_id` (`user_id`),
   KEY `roadmap_id` (`roadmap_id`),
+  KEY `idx_study_tasks_roadmap_item_id` (`roadmap_item_id`),
   KEY `subject_id` (`subject_id`),
   CONSTRAINT `study_tasks_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`),
   CONSTRAINT `study_tasks_ibfk_2` FOREIGN KEY (`roadmap_id`) REFERENCES `roadmaps` (`roadmap_id`),
   CONSTRAINT `study_tasks_ibfk_3` FOREIGN KEY (`subject_id`) REFERENCES `branch_semester_subjects` (`subject_id`),
+  CONSTRAINT `fk_study_tasks_roadmap_item` FOREIGN KEY (`roadmap_item_id`) REFERENCES `roadmap_items` (`item_id`),
   CONSTRAINT `study_tasks_chk_1` CHECK (((`estimated_minutes` is null) or (`estimated_minutes` > 0))),
   CONSTRAINT `study_tasks_chk_2` CHECK (((`start_time` is null) or (`end_time` is null) or (`end_time` > `start_time`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

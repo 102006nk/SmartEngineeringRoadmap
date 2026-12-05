@@ -3,8 +3,10 @@ package com.roadmap.api.roadmap;
 import java.sql.Date;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.roadmap.api.career.CareerDto;
 import com.roadmap.api.reference.SkillOption;
+import com.roadmap.model.Subject;
 import com.roadmap.security.AuthenticatedUserIdProvider;
 import com.roadmap.service.CareerService;
 
@@ -23,12 +26,15 @@ import com.roadmap.service.CareerService;
 public class CareerRoadmapApiService {
     private final JdbcTemplate jdbcTemplate;
     private final AuthenticatedUserIdProvider userIdProvider;
+    private final RoadmapItemPlanner itemPlanner;
 
     public CareerRoadmapApiService(
             JdbcTemplate jdbcTemplate,
-            AuthenticatedUserIdProvider userIdProvider) {
+            AuthenticatedUserIdProvider userIdProvider,
+            RoadmapItemPlanner itemPlanner) {
         this.jdbcTemplate = jdbcTemplate;
         this.userIdProvider = userIdProvider;
+        this.itemPlanner = itemPlanner;
     }
 
     public List<CareerDto> getCareers() {
@@ -51,50 +57,102 @@ public class CareerRoadmapApiService {
     public RoadmapDto generateRoadmap(int careerId) {
         int userId = userIdProvider.getAuthenticatedUserId();
         CareerDto career = getCareer(careerId);
-        Integer profileCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM student_profiles WHERE user_id = ?",
-                Integer.class, userId);
-        if (profileCount == null || profileCount == 0) {
+        List<RoadmapProfile> profiles = jdbcTemplate.query("""
+                SELECT branch_id, semester_id, daily_study_hours, existing_skills
+                FROM student_profiles
+                WHERE user_id = ?
+                """, (rs, rowNum) -> new RoadmapProfile(
+                rs.getInt("branch_id"),
+                rs.getInt("semester_id"),
+                rs.getBigDecimal("daily_study_hours"),
+                rs.getString("existing_skills")), userId);
+        if (profiles.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Complete your student profile before generating a roadmap");
         }
+        RoadmapProfile profile = profiles.get(0);
+        BigDecimal dailyStudyHours = profile.dailyStudyHours();
+        if (dailyStudyHours == null
+                || dailyStudyHours.compareTo(BigDecimal.ZERO) <= 0
+                || dailyStudyHours.compareTo(BigDecimal.valueOf(24)) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Set valid daily study hours in your profile before generating a roadmap");
+        }
+        Integer existingRoadmapId = findActiveRoadmapForCareer(userId, career.careerName());
+        if (existingRoadmapId != null) {
+            return getRoadmap(existingRoadmapId, userId);
+        }
+
         CareerSkillSelection selection = resolveRequiredSkills(career);
         List<SkillOption> skills = new java.util.ArrayList<>(selection.skills());
-        List<Integer> completedSkillIds = jdbcTemplate.query("""
+        Set<Integer> completedSkillIds = new HashSet<>(jdbcTemplate.query("""
                 SELECT skill_id
                 FROM student_skills
                 WHERE user_id = ?
                   AND (learning_status = 'COMPLETED' OR proficiency = 'ADVANCED')
-                """, (rs, rowNum) -> rs.getInt("skill_id"), userId);
-        skills.removeIf(skill -> completedSkillIds.contains(skill.skillId()));
+                """, (rs, rowNum) -> rs.getInt("skill_id"), userId));
+        Set<String> profileSkillNames = parseExistingSkillNames(profile.existingSkills());
+        skills.removeIf(skill -> completedSkillIds.contains(skill.skillId())
+                || profileSkillNames.contains(normalizeSkillName(skill.skillName())));
         if (skills.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "No remaining catalog skills are mapped to this career");
         }
+
+        List<Subject> subjects = jdbcTemplate.query("""
+                SELECT subject_id, branch_id, semester_id, subject_code, subject_name,
+                       credits, description
+                FROM branch_semester_subjects
+                WHERE branch_id = ? AND semester_id = ?
+                ORDER BY subject_name, subject_id
+                """, (rs, rowNum) -> new Subject(
+                rs.getInt("subject_id"),
+                rs.getInt("branch_id"),
+                rs.getInt("semester_id"),
+                rs.getString("subject_code"),
+                rs.getString("subject_name"),
+                rs.getBigDecimal("credits"),
+                rs.getString("description")),
+                profile.branchId(), profile.semesterId());
+        if (subjects.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No subjects are configured for your profile branch and semester. "
+                            + "Add subjects to branch_semester_subjects before generating a roadmap.");
+        }
+        List<PlannedSkill> plannedSkills = skills.stream()
+                .map(skill -> new PlannedSkill(skill, itemPlanner.plan(skill, subjects)))
+                .toList();
 
         jdbcTemplate.update(
                 "UPDATE roadmaps SET status = 'PAUSED' WHERE user_id = ? AND status = 'ACTIVE'",
                 userId);
         LocalDate startDate = LocalDate.now();
         int roadmapId = insertRoadmap(userId, career, startDate, selection.usedFallback());
-        int intervalDays = targetIntervalDays(userId);
+        int intervalDays = targetIntervalDays(dailyStudyHours);
         int sequence = 1;
-        for (SkillOption skill : skills) {
+        for (PlannedSkill plannedSkill : plannedSkills) {
+            SkillOption skill = plannedSkill.skill();
+            RoadmapItemPlanner.Plan plan = plannedSkill.plan();
             String description = "Develop the skill: " + skill.skillName()
                     + (skill.description() == null || skill.description().isBlank()
-                    ? "." : ". " + skill.description());
+                    ? "." : ". " + skill.description())
+                    + (plan.usedFallback()
+                    ? " Core-subject fallback: " : " Related subject: ")
+                    + plan.subjectName() + ".";
             jdbcTemplate.update("""
                     INSERT INTO roadmap_items
                         (roadmap_id, skill_id, item_title, item_description,
-                         sequence_order, status, target_date)
-                    VALUES (?, ?, ?, ?, ?, 'PENDING', ?)
+                         sequence_order, status, target_date, subject_id, estimated_minutes)
+                    VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)
                     """,
                     roadmapId,
                     skill.skillId(),
                     "Learn " + skill.skillName(),
                     description,
                     sequence,
-                    Date.valueOf(startDate.plusDays((long) sequence * intervalDays)));
+                    Date.valueOf(startDate.plusDays((long) sequence * intervalDays)),
+                    plan.subjectId(),
+                    plan.estimatedMinutes());
             sequence++;
         }
         return getRoadmap(roadmapId, userId);
@@ -257,16 +315,7 @@ public class CareerRoadmapApiService {
                 names.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toArray());
     }
 
-    private int targetIntervalDays(int userId) {
-        BigDecimal hours = jdbcTemplate.queryForObject("""
-                SELECT daily_study_hours
-                FROM student_profiles
-                WHERE user_id = ?
-                """, BigDecimal.class, userId);
-        if (hours == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Set daily study hours in your profile before generating a roadmap");
-        }
+    private int targetIntervalDays(BigDecimal hours) {
         if (hours.compareTo(BigDecimal.ONE) <= 0) {
             return 21;
         }
@@ -277,6 +326,51 @@ public class CareerRoadmapApiService {
             return 10;
         }
         return 7;
+    }
+
+    private Integer findActiveRoadmapForCareer(int userId, String careerName) {
+        List<Integer> roadmaps = jdbcTemplate.query("""
+                SELECT roadmap_id
+                FROM roadmaps
+                WHERE user_id = ? AND status = 'ACTIVE'
+                  AND LOWER(career_path) = LOWER(?)
+                ORDER BY created_at DESC, roadmap_id DESC
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getInt("roadmap_id"), userId, careerName);
+        if (roadmaps.isEmpty()) {
+            return null;
+        }
+        Integer itemCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM roadmap_items WHERE roadmap_id = ?",
+                Integer.class, roadmaps.get(0));
+        return itemCount == null || itemCount == 0 ? null : roadmaps.get(0);
+    }
+
+    private Set<String> parseExistingSkillNames(String existingSkills) {
+        if (existingSkills == null || existingSkills.isBlank()) {
+            return Set.of();
+        }
+        Set<String> result = new HashSet<>();
+        for (String name : existingSkills.split("[,;|\\r\\n]+")) {
+            String normalized = normalizeSkillName(name);
+            if (!normalized.isBlank()) {
+                result.add(normalized);
+            }
+        }
+        return result;
+    }
+
+    private String normalizeSkillName(String name) {
+        String normalized = name == null ? "" : name.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9+#]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+        return switch (normalized) {
+            case "cpp", "c plus plus" -> "c++";
+            case "js" -> "javascript";
+            case "dsa", "data structures" -> "data structures and algorithms";
+            default -> normalized;
+        };
     }
 
     private CareerDto getCareer(int careerId) {
@@ -329,5 +423,15 @@ public class CareerRoadmapApiService {
     }
 
     private record CareerSkillSelection(List<SkillOption> skills, boolean usedFallback) {
+    }
+
+    private record RoadmapProfile(
+            int branchId,
+            int semesterId,
+            BigDecimal dailyStudyHours,
+            String existingSkills) {
+    }
+
+    private record PlannedSkill(SkillOption skill, RoadmapItemPlanner.Plan plan) {
     }
 }

@@ -1,9 +1,13 @@
 INSERT INTO branches (branch_id, branch_name) VALUES (1, 'Computer Engineering');
 INSERT INTO branches (branch_id, branch_name) VALUES (2, 'Branch Without Subjects');
 INSERT INTO semesters (semester_id, semester_number) VALUES (5, 5);
+INSERT INTO semesters (semester_id, semester_number) VALUES (6, 6);
 INSERT INTO branch_semester_subjects
     (subject_id, branch_id, semester_id, subject_code, subject_name, credits, description)
-VALUES (1, 1, 5, 'CS501', 'Data Structures', 4.0, 'Algorithms and data structures.');
+VALUES (1, 1, 5, 'CS501', 'Data Structures', 4.0, 'Algorithms and data structures.'),
+       (2, 1, 5, 'CS502', 'Programming Fundamentals', 3.0, 'Programming and software development.'),
+       (3, 1, 5, 'CS503', 'Database Systems', 3.0, 'Relational database and SQL queries.'),
+       (4, 2, 6, 'ALT601', 'Systems Design', 5.0, 'Design and analysis of engineering systems.');
 
 INSERT INTO careers (career_id, career_name, description)
 VALUES (1, 'Software Engineer', 'Build and maintain software systems.'),

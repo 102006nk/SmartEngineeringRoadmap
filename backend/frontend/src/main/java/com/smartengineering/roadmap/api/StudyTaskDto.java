@@ -4,6 +4,7 @@ public record StudyTaskDto(
         int taskId,
         int userId,
         Integer roadmapId,
+        Integer roadmapItemId,
         Integer subjectId,
         String taskTitle,
         String description,

@@ -57,6 +57,12 @@ class WorkflowIntegrationTest {
                 UPDATE roadmaps SET status = 'ACTIVE' WHERE roadmap_id = 7
                 """);
         jdbcTemplate.update("""
+                UPDATE student_profiles
+                SET branch_id = 1, semester_id = 5, existing_skills = NULL,
+                    daily_study_hours = 2.50
+                WHERE user_id = 42
+                """);
+        jdbcTemplate.update("""
                 UPDATE roadmap_items
                 SET status = 'PENDING', subject_id = NULL, estimated_minutes = NULL
                 WHERE item_id = 1
@@ -104,26 +110,48 @@ class WorkflowIntegrationTest {
                 .andReturn();
         JsonNode items = objectMapper.readTree(itemsResponse.getResponse().getContentAsString());
         List<Integer> itemIds = new ArrayList<>();
+        int expectedTaskCount = 0;
         for (JsonNode item : items) {
-            int itemId = item.get("itemId").asInt();
-            itemIds.add(itemId);
-            mockMvc.perform(put("/api/roadmap-items/" + itemId + "/configuration")
-                            .header("Authorization", studentToken)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {"subjectId":1,"estimatedMinutes":45}
-                                    """))
-                    .andExpect(status().isNoContent());
+            itemIds.add(item.get("itemId").asInt());
+            assertTrue(item.hasNonNull("subjectId"));
+            assertTrue(item.get("estimatedMinutes").asInt() > 0);
+            expectedTaskCount += (item.get("estimatedMinutes").asInt() + 44) / 45;
         }
+        assertEquals(List.of(10, 2), items.findValues("skillId").stream()
+                .map(JsonNode::asInt).toList());
+        int inProgressItemId = itemIds.get(0);
+        mockMvc.perform(put("/api/roadmap-items/" + inProgressItemId
+                        + "/status?status=IN_PROGRESS")
+                        .header("Authorization", studentToken))
+                .andExpect(status().isNoContent());
 
         mockMvc.perform(post("/api/study-schedule/generate")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").value(2));
-        assertEquals(2, count("SELECT COUNT(*) FROM study_tasks WHERE user_id = 42"));
-        assertEquals(2, count("""
+                .andExpect(jsonPath("$").value(expectedTaskCount));
+        assertEquals(expectedTaskCount,
+                count("SELECT COUNT(*) FROM study_tasks WHERE user_id = 42"));
+        assertEquals(expectedTaskCount, count("""
                 SELECT COUNT(*) FROM study_tasks
-                WHERE user_id = 42 AND subject_id = 1 AND estimated_minutes = 45
+                WHERE user_id = 42 AND roadmap_item_id IS NOT NULL
+                """));
+        assertEquals(0, count("""
+                SELECT COUNT(*) FROM (
+                    SELECT scheduled_date FROM study_tasks
+                    WHERE user_id = 42
+                    GROUP BY scheduled_date
+                    HAVING SUM(estimated_minutes) > 150
+                ) over_limit_days
+                """));
+        assertEquals(0, count("""
+                SELECT COUNT(*) FROM study_tasks first_task
+                JOIN study_tasks second_task
+                  ON first_task.user_id = second_task.user_id
+                 AND first_task.scheduled_date = second_task.scheduled_date
+                 AND first_task.task_id < second_task.task_id
+                 AND first_task.start_time < second_task.end_time
+                 AND second_task.start_time < first_task.end_time
+                WHERE first_task.user_id = 42
                 """));
         mockMvc.perform(post("/api/study-schedule/generate")
                         .header("Authorization", studentToken))
@@ -134,12 +162,24 @@ class WorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].priority").value("HIGH"));
 
-        int firstTaskId = jdbcTemplate.queryForObject(
-                "SELECT task_id FROM study_tasks WHERE user_id = 42 ORDER BY task_id LIMIT 1",
-                Integer.class);
-        mockMvc.perform(put("/api/tasks/" + firstTaskId + "/status?status=COMPLETED")
-                        .header("Authorization", studentToken))
-                .andExpect(status().isOk());
+        List<Integer> tasksForItem = jdbcTemplate.query("""
+                SELECT task_id FROM study_tasks
+                WHERE roadmap_item_id = ? ORDER BY task_id
+                """, (rs, rowNum) -> rs.getInt("task_id"), inProgressItemId);
+        for (int index = 0; index < tasksForItem.size(); index++) {
+            mockMvc.perform(put("/api/tasks/" + tasksForItem.get(index)
+                            + "/status?status=COMPLETED")
+                            .header("Authorization", studentToken))
+                    .andExpect(status().isOk());
+            if (index == 0) {
+                assertEquals("IN_PROGRESS", jdbcTemplate.queryForObject(
+                        "SELECT status FROM roadmap_items WHERE item_id = ?",
+                        String.class, inProgressItemId));
+            }
+        }
+        assertEquals("COMPLETED", jdbcTemplate.queryForObject(
+                "SELECT status FROM roadmap_items WHERE item_id = ?",
+                String.class, inProgressItemId));
 
         mockMvc.perform(get("/api/resources?subjectId=1&skillId=10&difficulty=INTERMEDIATE"
                         + "&type=COURSE&search=Algorithms")
@@ -152,12 +192,22 @@ class WorkflowIntegrationTest {
         mockMvc.perform(put("/api/resource-progress/1/status?status=COMPLETED")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/resource-progress/bookmarks")
+                        .header("Authorization", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get("/api/resource-progress")
+                        .header("Authorization", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].completionStatus").value("COMPLETED"));
 
         mockMvc.perform(get("/api/dashboard")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Test Student"))
-                .andExpect(jsonPath("$.completedTasks").value(1))
+                .andExpect(jsonPath("$.completedTasks").value(tasksForItem.size()))
+                .andExpect(jsonPath("$.completedRoadmapItems").value(1))
+                .andExpect(jsonPath("$.totalRoadmapItems").value(2))
                 .andExpect(jsonPath("$.completedResources").value(1))
                 .andExpect(jsonPath("$.bookmarkedResources").value(1));
 
@@ -193,6 +243,24 @@ class WorkflowIntegrationTest {
     }
 
     @Test
+    void excludesSkillsListedAsExistingInTheStudentProfile() throws Exception {
+        jdbcTemplate.update("""
+                UPDATE student_profiles
+                SET existing_skills = 'SQL' WHERE user_id = 42
+                """);
+
+        MvcResult generated = generateRoadmap(1);
+        int roadmapId = objectMapper.readTree(generated.getResponse().getContentAsString())
+                .get("roadmapId").asInt();
+
+        mockMvc.perform(get("/api/roadmaps/" + roadmapId + "/items")
+                        .header("Authorization", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].skillId").value(10));
+    }
+
+    @Test
     void generatesRoadmapsForCareerNamesFromTheDatabaseCatalog() throws Exception {
         for (int careerId : List.of(2, 3, 4)) {
             MvcResult generated = mockMvc.perform(post("/api/roadmaps")
@@ -213,6 +281,46 @@ class WorkflowIntegrationTest {
                 assertTrue(roadmap.get("description").asText().contains("Starter roadmap"));
             }
         }
+    }
+
+    @Test
+    void repeatedGenerationForTheSameCareerReusesTheActiveRoadmap() throws Exception {
+        MvcResult first = generateRoadmap(1);
+        MvcResult second = generateRoadmap(1);
+
+        int firstRoadmapId = objectMapper.readTree(first.getResponse().getContentAsString())
+                .get("roadmapId").asInt();
+        int secondRoadmapId = objectMapper.readTree(second.getResponse().getContentAsString())
+                .get("roadmapId").asInt();
+        assertEquals(firstRoadmapId, secondRoadmapId);
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM roadmaps
+                WHERE user_id = 42 AND status = 'ACTIVE'
+                """));
+    }
+
+    @Test
+    void generatedItemsOnlyUseTheStudentsCurrentBranchAndSemesterSubjects() throws Exception {
+        mockMvc.perform(put("/api/profile")
+                        .header("Authorization", studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"branchId":2,"semesterId":6,"interests":"design",
+                                 "existingSkills":"","careerGoal":"Software Engineer",
+                                 "dailyStudyHours":1.00}
+                                """))
+                .andExpect(status().isOk());
+
+        MvcResult generated = generateRoadmap(1);
+        int roadmapId = objectMapper.readTree(generated.getResponse().getContentAsString())
+                .get("roadmapId").asInt();
+        mockMvc.perform(get("/api/roadmaps/" + roadmapId + "/items")
+                        .header("Authorization", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].subjectId").value(4))
+                .andExpect(jsonPath("$[1].subjectId").value(4))
+                .andExpect(jsonPath("$[0].estimatedMinutes").value(225))
+                .andExpect(jsonPath("$[1].estimatedMinutes").value(225));
     }
 
     @Test
@@ -243,9 +351,19 @@ class WorkflowIntegrationTest {
                     VALUES ('Other Student', 'other@example.test', 'hash', 'STUDENT')
                     """);
         }
+
         int userId = jdbcTemplate.queryForObject(
                 "SELECT user_id FROM users WHERE email = 'other@example.test'", Integer.class);
         return "Bearer " + jwtService.issueToken(userId, "other@example.test", "STUDENT");
+    }
+
+    private MvcResult generateRoadmap(int careerId) throws Exception {
+        return mockMvc.perform(post("/api/roadmaps")
+                        .header("Authorization", studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"careerId\":" + careerId + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
     }
 
     private int count(String sql) {

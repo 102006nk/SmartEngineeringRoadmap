@@ -11,6 +11,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.roadmap.api.roadmap.RoadmapItemPlanner;
+import com.roadmap.model.Subject;
+
 class JdbcRoadmapServiceTest {
     private JdbcTemplate jdbcTemplate;
     private RoadmapService roadmapService;
@@ -22,6 +25,8 @@ class JdbcRoadmapServiceTest {
         jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.execute("DROP TABLE IF EXISTS roadmap_items");
         jdbcTemplate.execute("DROP TABLE IF EXISTS roadmaps");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS skills");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS branch_semester_subjects");
         jdbcTemplate.execute("""
                 CREATE TABLE roadmaps (
                     roadmap_id INTEGER PRIMARY KEY,
@@ -43,6 +48,25 @@ class JdbcRoadmapServiceTest {
                     estimated_minutes INTEGER
                 )
                 """);
+        jdbcTemplate.execute("""
+                CREATE TABLE skills (
+                    skill_id INTEGER PRIMARY KEY,
+                    skill_name VARCHAR(100),
+                    skill_category VARCHAR(100),
+                    description VARCHAR(500)
+                )
+                """);
+        jdbcTemplate.execute("""
+                CREATE TABLE branch_semester_subjects (
+                    subject_id INTEGER PRIMARY KEY,
+                    branch_id INTEGER NOT NULL,
+                    semester_id INTEGER NOT NULL,
+                    subject_code VARCHAR(30),
+                    subject_name VARCHAR(150),
+                    credits DECIMAL(3, 1),
+                    description VARCHAR(500)
+                )
+                """);
         jdbcTemplate.update("""
                 INSERT INTO roadmaps VALUES
                     (7, 42, 'Student 42 Roadmap', 'ACTIVE'),
@@ -54,7 +78,17 @@ class JdbcRoadmapServiceTest {
                      status, subject_id, estimated_minutes)
                 VALUES (1, 7, 5, 'Review graph theory', 'Study graph traversal', 1, 'PENDING', 9, 75),
                        (2, 7, 6, 'Completed item', 'Already done', 2, 'COMPLETED', NULL, NULL),
-                       (3, 8, 8, 'Another learner roadmap', 'Not visible', 1, 'PENDING', NULL, NULL)
+                       (3, 8, 8, 'Another learner roadmap', 'Not visible', 1, 'PENDING', NULL, NULL),
+                       (4, 7, 6, 'Review databases', 'Database practice', 3, 'IN_PROGRESS', NULL, NULL)
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO skills VALUES
+                    (5, 'Data Structures and Algorithms', 'Computer Science', 'Algorithm practice'),
+                    (6, 'SQL', 'Database', 'Database query language')
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO branch_semester_subjects
+                VALUES (9, 1, 5, 'CS501', 'Data Structures', 4.0, 'Algorithms and data structures')
                 """);
         StudentProfileService profileService = new StudentProfileService() {
             @Override
@@ -69,18 +103,30 @@ class JdbcRoadmapServiceTest {
 
             @Override
             public List<com.roadmap.model.Subject> getStudentSubjects() {
-                return List.of();
+                return List.of(new Subject(
+                        9, 1, 5, "CS501", "Data Structures", BigDecimal.valueOf(4),
+                        "Algorithms and data structures"));
             }
         };
-        roadmapService = new JdbcRoadmapService(jdbcTemplate, profileService);
+        roadmapService = new JdbcRoadmapService(
+                jdbcTemplate, profileService, new RoadmapItemPlanner());
     }
 
     @Test
     void returnsOnlyTheAuthenticatedStudentsActiveRoadmapItems() {
         assertEquals(7, roadmapService.getActiveRoadmap());
-        assertEquals(List.of(new RoadmapItem(
-                "Review graph theory", "Study graph traversal", 9, 75, "MEDIUM")),
+        assertEquals(List.of(
+                new RoadmapItem(
+                        1, 5, "Review graph theory", "Study graph traversal",
+                        9, 75, "PENDING", "MEDIUM"),
+                new RoadmapItem(
+                        4, 6, "Review databases", "Database practice",
+                        9, 180, "IN_PROGRESS", "MEDIUM")),
                 roadmapService.getPendingRoadmapItems());
+        assertEquals(9, jdbcTemplate.queryForObject(
+                "SELECT subject_id FROM roadmap_items WHERE item_id = 4", Integer.class));
+        assertEquals(180, jdbcTemplate.queryForObject(
+                "SELECT estimated_minutes FROM roadmap_items WHERE item_id = 4", Integer.class));
         assertTrue(roadmapService.getRoadmapItemsByRoadmapId(8).isEmpty());
     }
 }

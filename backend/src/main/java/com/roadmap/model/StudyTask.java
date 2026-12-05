@@ -7,6 +7,7 @@ public class StudyTask {
     private int taskId;
     private int userId;
     private Integer roadmapId;
+    private Integer roadmapItemId;
     private Integer subjectId;
     private String taskTitle;
     private String description;
@@ -23,6 +24,8 @@ public class StudyTask {
     public void setUserId(int userId) { this.userId = userId; }
     public Integer getRoadmapId() { return roadmapId; }
     public void setRoadmapId(Integer roadmapId) { this.roadmapId = roadmapId; }
+    public Integer getRoadmapItemId() { return roadmapItemId; }
+    public void setRoadmapItemId(Integer roadmapItemId) { this.roadmapItemId = roadmapItemId; }
     public Integer getSubjectId() { return subjectId; }
     public void setSubjectId(Integer subjectId) { this.subjectId = subjectId; }
     public String getTaskTitle() { return taskTitle; }

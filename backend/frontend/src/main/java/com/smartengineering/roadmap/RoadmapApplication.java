@@ -112,6 +112,8 @@ public class RoadmapApplication extends Application {
     private PauseTransition resourceSearchDelay;
     private Set<Integer> bookmarkedResourceIds = Set.of();
     private Map<Integer, String> resourceStatuses = Map.of();
+    private Integer resourceSkillId;
+    private String resourceSkillName;
     private String currentPage = "Dashboard";
 
     @Override
@@ -708,6 +710,17 @@ public class RoadmapApplication extends Application {
         resourceDifficulty.setValue("All Difficulties");
         resourceDifficulty.setPrefWidth(180);
         HBox filters = new HBox(12, resourceSearch, resourceSubject, resourceDifficulty, resourceType);
+        if (resourceSkillId != null) {
+            Label skillFilter = new Label("Skill: " + resourceSkillName);
+            skillFilter.getStyleClass().add("body-strong");
+            Button clearSkillFilter = textButton("Clear skill");
+            clearSkillFilter.setOnAction(event -> {
+                resourceSkillId = null;
+                resourceSkillName = null;
+                showPage("Resources");
+            });
+            filters.getChildren().addAll(skillFilter, clearSkillFilter);
+        }
         HBox.setHgrow(resourceSearch, Priority.ALWAYS);
         resourceSearch.textProperty().addListener((observable, oldValue, newValue) -> resourceSearchDelay.playFromStart());
         resourceSubject.setOnAction(event -> loadResources());
@@ -962,7 +975,7 @@ public class RoadmapApplication extends Application {
             case "Practice" -> "PRACTICE";
             default -> null;
         };
-        learningResourcesApi.getResources(subjectId, null, difficulty, query, type)
+        learningResourcesApi.getResources(subjectId, resourceSkillId, difficulty, query, type)
                 .whenComplete((resources, error) -> Platform.runLater(() -> {
                     if (!currentPage.equals("Resources")) {
                         return;
@@ -1094,6 +1107,7 @@ public class RoadmapApplication extends Application {
             }
             showNotice("Backend created " + created + " study task(s).", false);
             loadRoadmapTasks();
+            loadRoadmapItems();
         }));
     }
 
@@ -1109,6 +1123,7 @@ public class RoadmapApplication extends Application {
                         loadProgressData();
                     } else if (currentPage.equals("My roadmap")) {
                         loadRoadmapTasks();
+                        loadRoadmapItems();
                     } else if (currentPage.equals("Dashboard")) {
                         loadDashboardData();
                     }
@@ -1373,32 +1388,10 @@ public class RoadmapApplication extends Application {
         }
         roadmapItemList.getChildren().setAll(unavailableCard(
                 "Loading career roadmap items...", "GET /api/roadmaps/active"));
-        profileApi.getProfile().whenComplete((profile, profileError) ->
-                Platform.runLater(() -> {
-                    if (profileError != null) {
-                        roadmapItemList.getChildren().setAll(unavailableCard(
-                                "Profile required", errorMessage(profileError)));
-                        return;
-                    }
-                    if (profile == null) {
-                        roadmapItemList.getChildren().setAll(unavailableCard(
-                                "Complete your student profile",
-                                "A profile is required before configuring roadmap items."));
-                        return;
-                    }
-                    referenceApi.getSubjects(profile.branchId(), profile.semesterId())
-                            .whenComplete((subjects, subjectError) -> Platform.runLater(() -> {
-                                if (subjectError != null) {
-                                    roadmapItemList.getChildren().setAll(unavailableCard(
-                                            "Subjects could not be loaded", errorMessage(subjectError)));
-                                    return;
-                                }
-                                loadActiveRoadmapItems(subjects);
-                            }));
-                }));
+        loadActiveRoadmapItems();
     }
 
-    private void loadActiveRoadmapItems(List<SubjectOption> subjects) {
+    private void loadActiveRoadmapItems() {
         roadmapApi.getActiveRoadmap().whenComplete((roadmap, roadmapError) ->
                 Platform.runLater(() -> {
                     if (roadmapError != null) {
@@ -1420,12 +1413,12 @@ public class RoadmapApplication extends Application {
                                             errorMessage(itemError)));
                                     return;
                                 }
-                                renderRoadmapItems(items, subjects);
+                                renderRoadmapItems(items);
                             }));
                 }));
     }
 
-    private void renderRoadmapItems(List<RoadmapItemDto> items, List<SubjectOption> subjects) {
+    private void renderRoadmapItems(List<RoadmapItemDto> items) {
         roadmapItemList.getChildren().clear();
         if (items.isEmpty()) {
             roadmapItemList.getChildren().add(unavailableCard(
@@ -1436,14 +1429,7 @@ public class RoadmapApplication extends Application {
             }
             return;
         }
-        boolean allPendingConfigured = true;
         for (RoadmapItemDto item : items) {
-            if ("PENDING".equalsIgnoreCase(item.status())
-                    && (item.subjectId() == null
-                            || item.estimatedMinutes() == null
-                            || item.estimatedMinutes() <= 0)) {
-                allPendingConfigured = false;
-            }
             VBox card = card();
             card.setSpacing(10);
             Label title = new Label(item.sequenceOrder() + ". " + item.itemTitle());
@@ -1452,48 +1438,16 @@ public class RoadmapApplication extends Application {
                     ? "" : item.itemDescription());
             description.getStyleClass().add("body-muted");
             description.setWrapText(true);
-            ComboBox<SubjectOption> subject = new ComboBox<>();
-            subject.getItems().setAll(subjects);
-            subject.setPromptText("Select a subject");
-            subject.setMaxWidth(Double.MAX_VALUE);
-            subjects.stream()
-                    .filter(option -> java.util.Objects.equals(option.subjectId(), item.subjectId()))
-                    .findFirst()
-                    .ifPresent(subject::setValue);
-            TextField minutes = new TextField(
-                    item.estimatedMinutes() == null ? "" : item.estimatedMinutes().toString());
-            minutes.setPromptText("Estimated study minutes");
+            Label scheduleDetails = new Label(
+                    "Subject: " + (item.subjectName() == null ? "Assigned automatically" : item.subjectName())
+                            + "  ·  Estimated study time: "
+                            + (item.estimatedMinutes() == null
+                                    ? "Assigned automatically" : item.estimatedMinutes() + " minutes"));
+            scheduleDetails.getStyleClass().add("resource-meta");
             ComboBox<String> status = new ComboBox<>();
             status.getItems().setAll("PENDING", "IN_PROGRESS", "COMPLETED");
             status.setValue(item.status());
             status.setMaxWidth(Double.MAX_VALUE);
-            Button save = textButton("Save configuration");
-            save.setOnAction(event -> {
-                if (subject.getValue() == null) {
-                    showNotice("Select a subject for this roadmap item.", true);
-                    return;
-                }
-                try {
-                    int estimatedMinutes = Integer.parseInt(minutes.getText().trim());
-                    if (estimatedMinutes <= 0) {
-                        showNotice("Estimated minutes must be greater than zero.", true);
-                        return;
-                    }
-                    roadmapApi.configureItem(item.itemId(),
-                                    subject.getValue().subjectId(), estimatedMinutes)
-                            .whenComplete((ignored, error) -> Platform.runLater(() -> {
-                                if (error != null) {
-                                    showNotice("Roadmap item update failed. "
-                                            + errorMessage(error), true);
-                                } else {
-                                    showNotice("Roadmap item configuration saved.", false);
-                                    loadRoadmapItems();
-                                }
-                            }));
-                } catch (NumberFormatException exception) {
-                    showNotice("Enter estimated minutes as a whole number.", true);
-                }
-            });
             status.setOnAction(event -> roadmapApi.updateItemStatus(
                             item.itemId(), status.getValue())
                     .whenComplete((ignored, error) -> Platform.runLater(() -> {
@@ -1505,16 +1459,21 @@ public class RoadmapApplication extends Application {
                             loadRoadmapItems();
                         }
                     })));
-            card.getChildren().addAll(title, description, subject, minutes, save, status);
+            HBox itemActions = new HBox(12, status);
+            if (item.skillId() != null) {
+                Button relatedResources = textButton("Related learning resources");
+                relatedResources.setOnAction(event -> {
+                    resourceSkillId = item.skillId();
+                    resourceSkillName = item.skillName();
+                    showPage("Resources");
+                });
+                itemActions.getChildren().add(relatedResources);
+            }
+            card.getChildren().addAll(title, description, scheduleDetails, itemActions);
             roadmapItemList.getChildren().add(card);
         }
         if (scheduleGenerateButton != null) {
-            scheduleGenerateButton.setDisable(!allPendingConfigured);
-            if (!allPendingConfigured) {
-                showNotice("Configure a subject and duration for every pending roadmap item.", true);
-            } else {
-                showNotice("Roadmap items are ready for schedule generation.", false);
-            }
+            scheduleGenerateButton.setDisable(false);
         }
     }
 

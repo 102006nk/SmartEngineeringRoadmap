@@ -2,11 +2,13 @@
 
 The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production schema initialization and migrations are deliberately not automatic.
 Fresh databases loaded from [`database.sql`](../database/database.sql) include
-the nullable roadmap subject/duration and resource-skill columns. For a database
-created from the older dump, back it up and apply
+the nullable roadmap subject/duration, resource-skill, and study-task roadmap-item
+columns. For a database created from the older dump, take a backup and apply
 [`V2__roadmap_scheduling_metadata.sql`](../database/migrations/V2__roadmap_scheduling_metadata.sql)
-once. Do not apply V2 to a database already created from the updated dump. The
-migration is additive and leaves existing rows unchanged.
+once, followed by
+[`V3__study_task_roadmap_item_link.sql`](../database/migrations/V3__study_task_roadmap_item_link.sql).
+Do not apply migrations to a database that already contains their columns. Both
+migrations are additive and leave existing rows unchanged.
 
 Set the database and JWT environment variables before starting the API:
 

@@ -93,6 +93,10 @@ public class StudySchedulerService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The student does not have an active roadmap");
         }
+        if (!studyTaskDAO.lockRoadmapForSchedule(profile.userId(), roadmapId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The active roadmap does not belong to the current student");
+        }
         List<RoadmapItem> pendingItems = roadmapService.getPendingRoadmapItems();
         if (pendingItems == null) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
@@ -100,11 +104,6 @@ public class StudySchedulerService {
         }
         if (pendingItems.isEmpty()) {
             return 0;
-        }
-
-        if (!studyTaskDAO.lockRoadmapForSchedule(profile.userId(), roadmapId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "The active roadmap does not belong to the current student");
         }
 
         List<Subject> subjects = subjectDAO.findByBranchAndSemester(
@@ -137,16 +136,22 @@ public class StudySchedulerService {
         return studyTaskDAO.findUpcomingByUserId(userId);
     }
 
+    @Transactional
     public void updateTaskStatus(int taskId, int userId, String status) {
         if (status == null) {
-            throw new IllegalArgumentException("Task status is required");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task status is required");
         }
         String normalizedStatus = status.trim().toUpperCase(Locale.ROOT);
         if (!List.of("PENDING", "IN_PROGRESS", "COMPLETED").contains(normalizedStatus)) {
-            throw new IllegalArgumentException("Invalid study task status: " + status);
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Invalid study task status: " + status);
         }
         if (!studyTaskDAO.updateStatus(taskId, userId, normalizedStatus)) {
-            throw new IllegalArgumentException("Task not found for user");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found for user");
+        }
+        Integer roadmapItemId = studyTaskDAO.findRoadmapItemId(taskId, userId);
+        if (roadmapItemId != null) {
+            studyTaskDAO.synchronizeRoadmapItemStatus(roadmapItemId, userId);
         }
     }
 
@@ -194,7 +199,9 @@ public class StudySchedulerService {
                         userId, roadmapId, title, item.subjectId(), item.description())) {
                     StudyTask existing = scheduleState.findTask(
                             roadmapId, title, item.subjectId(), item.description());
-                    if (existing != null && existing.getScheduledDate() != null
+                    if (existing != null
+                            && !"COMPLETED".equalsIgnoreCase(existing.getStatus())
+                            && existing.getScheduledDate() != null
                             && !existing.getScheduledDate().isBefore(scheduledDate)) {
                         scheduledDate = existing.getScheduledDate();
                         if (existing.getEndTime() != null) {
@@ -223,6 +230,7 @@ public class StudySchedulerService {
                 StudyTask task = new StudyTask();
                 task.setUserId(userId);
                 task.setRoadmapId(roadmapId);
+                task.setRoadmapItemId(item.itemId());
                 task.setSubjectId(item.subjectId());
                 task.setTaskTitle(title);
                 task.setDescription(item.description());
@@ -324,7 +332,8 @@ public class StudySchedulerService {
 
         private void addToScheduleState(StudyTask task) {
             LocalDate date = task.getScheduledDate();
-            if (date == null || date.isBefore(today)) {
+            if (date == null || date.isBefore(today)
+                    || "COMPLETED".equalsIgnoreCase(task.getStatus())) {
                 return;
             }
             if (task.getStartTime() == null || task.getEndTime() == null

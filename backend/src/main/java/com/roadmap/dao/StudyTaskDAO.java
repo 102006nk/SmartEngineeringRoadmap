@@ -49,13 +49,14 @@ public class StudyTaskDAO {
     public void insert(StudyTask task) {
         String sql = """
                 INSERT INTO study_tasks
-                    (user_id, roadmap_id, subject_id, task_title, description,
+                    (user_id, roadmap_id, roadmap_item_id, subject_id, task_title, description,
                      scheduled_date, start_time, end_time, estimated_minutes, priority, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
                 """;
         jdbcTemplate.update(sql,
                 task.getUserId(),
                 task.getRoadmapId(),
+                task.getRoadmapItemId(),
                 task.getSubjectId(),
                 task.getTaskTitle(),
                 task.getDescription(),
@@ -70,6 +71,51 @@ public class StudyTaskDAO {
         return jdbcTemplate.update(
                 "UPDATE study_tasks SET status = ? WHERE task_id = ? AND user_id = ?",
                 status, taskId, userId) == 1;
+    }
+
+    public Integer findRoadmapItemId(int taskId, int userId) {
+        List<Integer> itemIds = jdbcTemplate.query("""
+                SELECT st.roadmap_item_id
+                FROM study_tasks st
+                JOIN roadmap_items ri ON ri.item_id = st.roadmap_item_id
+                                      AND ri.roadmap_id = st.roadmap_id
+                JOIN roadmaps r ON r.roadmap_id = ri.roadmap_id
+                               AND r.user_id = st.user_id
+                WHERE st.task_id = ? AND st.user_id = ? AND st.roadmap_item_id IS NOT NULL
+                """, (rs, rowNum) -> rs.getInt("roadmap_item_id"), taskId, userId);
+        return itemIds.isEmpty() ? null : itemIds.get(0);
+    }
+
+    public void synchronizeRoadmapItemStatus(int roadmapItemId, int userId) {
+        List<ItemProgress> progressRows = jdbcTemplate.query("""
+                SELECT ri.estimated_minutes,
+                       COALESCE(SUM(CASE WHEN st.status = 'COMPLETED'
+                           THEN COALESCE(st.estimated_minutes, 0) ELSE 0 END), 0)
+                           AS completed_minutes,
+                       COALESCE(SUM(CASE WHEN st.status IN ('IN_PROGRESS', 'COMPLETED')
+                           THEN 1 ELSE 0 END), 0) AS started_tasks
+                FROM roadmap_items ri
+                JOIN roadmaps r ON r.roadmap_id = ri.roadmap_id AND r.user_id = ?
+                LEFT JOIN study_tasks st ON st.roadmap_item_id = ri.item_id
+                                         AND st.user_id = r.user_id
+                                         AND st.roadmap_id = ri.roadmap_id
+                WHERE ri.item_id = ?
+                GROUP BY ri.item_id, ri.estimated_minutes
+                """, (rs, rowNum) -> new ItemProgress(
+                rs.getObject("estimated_minutes", Integer.class),
+                rs.getInt("completed_minutes"),
+                rs.getInt("started_tasks")), userId, roadmapItemId);
+        if (progressRows.isEmpty()) {
+            return;
+        }
+        ItemProgress progress = progressRows.get(0);
+        String status = progress.estimatedMinutes() != null
+                && progress.completedMinutes() >= progress.estimatedMinutes()
+                ? "COMPLETED"
+                : progress.startedTasks() > 0 ? "IN_PROGRESS" : "PENDING";
+        jdbcTemplate.update(
+                "UPDATE roadmap_items SET status = ? WHERE item_id = ?",
+                status, roadmapItemId);
     }
 
     public List<StudyTask> findByUserId(int userId) {
@@ -105,6 +151,7 @@ public class StudyTaskDAO {
     private String baseSelect() {
         return """
                 SELECT task_id, user_id, roadmap_id, subject_id, task_title, description,
+                       roadmap_item_id,
                        scheduled_date, start_time, end_time, estimated_minutes, priority, status
                 FROM study_tasks
                 """;
@@ -115,6 +162,7 @@ public class StudyTaskDAO {
         task.setTaskId(rs.getInt("task_id"));
         task.setUserId(rs.getInt("user_id"));
         task.setRoadmapId(rs.getObject("roadmap_id", Integer.class));
+        task.setRoadmapItemId(rs.getObject("roadmap_item_id", Integer.class));
         task.setSubjectId(rs.getObject("subject_id", Integer.class));
         task.setTaskTitle(rs.getString("task_title"));
         task.setDescription(rs.getString("description"));
@@ -127,5 +175,8 @@ public class StudyTaskDAO {
         task.setPriority(rs.getString("priority"));
         task.setStatus(rs.getString("status"));
         return task;
+    }
+
+    private record ItemProgress(Integer estimatedMinutes, int completedMinutes, int startedTasks) {
     }
 }

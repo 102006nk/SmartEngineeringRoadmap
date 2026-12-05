@@ -144,6 +144,7 @@ CREATE TABLE study_tasks (
     task_id INTEGER AUTO_INCREMENT PRIMARY KEY,
     user_id INTEGER NOT NULL,
     roadmap_id INTEGER NOT NULL,
+    roadmap_item_id INTEGER,
     subject_id INTEGER,
     task_title VARCHAR(150) NOT NULL,
     description VARCHAR(2000),
@@ -155,6 +156,7 @@ CREATE TABLE study_tasks (
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     CONSTRAINT fk_task_user FOREIGN KEY (user_id) REFERENCES users(user_id),
     CONSTRAINT fk_task_roadmap FOREIGN KEY (roadmap_id) REFERENCES roadmaps(roadmap_id),
+    CONSTRAINT fk_task_roadmap_item FOREIGN KEY (roadmap_item_id) REFERENCES roadmap_items(item_id),
     CONSTRAINT fk_task_subject FOREIGN KEY (subject_id)
         REFERENCES branch_semester_subjects(subject_id)
 );

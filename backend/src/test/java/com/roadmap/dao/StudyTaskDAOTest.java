@@ -32,12 +32,22 @@ class StudyTaskDAOTest {
                 )
                 """);
         jdbcTemplate.update("INSERT INTO roadmaps (roadmap_id, user_id) VALUES (6, 11)");
+        jdbcTemplate.execute("DROP TABLE IF EXISTS roadmap_items");
+        jdbcTemplate.execute("""
+                CREATE TABLE roadmap_items (
+                    item_id INTEGER PRIMARY KEY,
+                    roadmap_id INTEGER NOT NULL,
+                    estimated_minutes INTEGER,
+                    status VARCHAR(20) NOT NULL
+                )
+                """);
         jdbcTemplate.execute("DROP TABLE IF EXISTS study_tasks");
         jdbcTemplate.execute("""
                 CREATE TABLE study_tasks (
                     task_id INTEGER AUTO_INCREMENT PRIMARY KEY,
                     user_id INTEGER NOT NULL,
                     roadmap_id INTEGER NOT NULL,
+                    roadmap_item_id INTEGER,
                     subject_id INTEGER,
                     task_title VARCHAR(150) NOT NULL,
                     description CLOB,
@@ -93,6 +103,40 @@ class StudyTaskDAOTest {
         assertFalse(studyTaskDAO.updateStatus(taskId, 12, "COMPLETED"));
         assertTrue(studyTaskDAO.updateStatus(taskId, 11, "COMPLETED"));
         assertEquals("COMPLETED", studyTaskDAO.findByUserId(11).get(0).getStatus());
+    }
+
+    @Test
+    void roadmapItemCompletesOnlyAfterAllRequiredTaskMinutesAreComplete() {
+        jdbcTemplate.update("""
+                INSERT INTO roadmap_items (item_id, roadmap_id, estimated_minutes, status)
+                VALUES (7, 6, 90, 'PENDING')
+                """);
+        StudyTask first = task(
+                11, LocalDate.of(2026, 12, 1), LocalTime.of(9, 0), LocalTime.of(9, 0).plusMinutes(45));
+        StudyTask second = task(
+                11, LocalDate.of(2026, 12, 2), LocalTime.of(9, 0), LocalTime.of(9, 0).plusMinutes(45));
+        first.setRoadmapItemId(7);
+        second.setRoadmapItemId(7);
+        studyTaskDAO.insert(first);
+        studyTaskDAO.insert(second);
+        List<Integer> taskIds = jdbcTemplate.query(
+                "SELECT task_id FROM study_tasks WHERE roadmap_item_id = ? ORDER BY task_id",
+                (rs, rowNum) -> rs.getInt("task_id"), 7);
+
+        assertTrue(studyTaskDAO.updateStatus(taskIds.get(0), 11, "COMPLETED"));
+        studyTaskDAO.synchronizeRoadmapItemStatus(7, 11);
+        assertEquals("IN_PROGRESS", jdbcTemplate.queryForObject(
+                "SELECT status FROM roadmap_items WHERE item_id = 7", String.class));
+
+        assertTrue(studyTaskDAO.updateStatus(taskIds.get(1), 11, "COMPLETED"));
+        studyTaskDAO.synchronizeRoadmapItemStatus(7, 11);
+        assertEquals("COMPLETED", jdbcTemplate.queryForObject(
+                "SELECT status FROM roadmap_items WHERE item_id = 7", String.class));
+
+        studyTaskDAO.updateStatus(taskIds.get(0), 11, "PENDING");
+        studyTaskDAO.synchronizeRoadmapItemStatus(7, 11);
+        assertEquals("IN_PROGRESS", jdbcTemplate.queryForObject(
+                "SELECT status FROM roadmap_items WHERE item_id = 7", String.class));
     }
 
     private StudyTask task(int userId, LocalDate date, LocalTime start, LocalTime end) {

@@ -63,7 +63,8 @@ class StudySchedulerServiceTest {
     @Test
     void generatesSessionsFromProfileAndActiveRoadmapAcrossDays() {
         List<RoadmapItem> items =
-                List.of(new RoadmapItem("Algorithms", "Study algorithms", 5, 100, "HIGH"));
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", 5, 100, "PENDING", "HIGH"));
         configureIntegrations(items, List.of(), false);
 
         assertEquals(3, schedulerService.generateSchedule());
@@ -86,7 +87,8 @@ class StudySchedulerServiceTest {
     @Test
     void skipsExistingTaskSessionsWhenScheduleIsGeneratedAgain() {
         List<RoadmapItem> items =
-                List.of(new RoadmapItem("Algorithms", "Study algorithms", 5, 90, "HIGH"));
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", 5, 90, "IN_PROGRESS", "HIGH"));
         StudyTask existing = task("Algorithms", 45, LocalDate.now(), LocalTime.of(9, 0));
         StudyTask continuation = task(
                 "Algorithms (continued)", 45, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
@@ -100,7 +102,8 @@ class StudySchedulerServiceTest {
     @Test
     void avoidsExistingSessionsAndStaysWithinTheDailyHoursLimit() {
         List<RoadmapItem> items =
-                List.of(new RoadmapItem("Algorithms", "Study algorithms", 5, 45, "HIGH"));
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", 5, 45, "PENDING", "HIGH"));
         StudyTask existing = task("Other task", 45, LocalDate.now(), LocalTime.of(9, 0));
         configureIntegrations(items, List.of(existing), false);
 
@@ -116,7 +119,8 @@ class StudySchedulerServiceTest {
     @Test
     void floorsFractionalDailyHoursToWholeMinutesAndCapsSessionLength() {
         List<RoadmapItem> items =
-                List.of(new RoadmapItem("Algorithms", "Study algorithms", 5, 45, "HIGH"));
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", 5, 45, "PENDING", "HIGH"));
         configureIntegrations(items, List.of(), false);
         when(studentProfileService.getDailyStudyHours()).thenReturn(new BigDecimal("0.51"));
 
@@ -158,7 +162,8 @@ class StudySchedulerServiceTest {
     @Test
     void rejectsRoadmapItemsWithoutSubjectMappings() {
         List<RoadmapItem> items =
-                List.of(new RoadmapItem("Algorithms", "Study algorithms", null, 45, "HIGH"));
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", null, 45, "PENDING", "HIGH"));
         when(studentProfileServiceProvider.getIfAvailable()).thenReturn(studentProfileService);
         when(studentProfileService.getStudentProfile())
                 .thenReturn(new StudentProfile(12, 3, 2, BigDecimal.valueOf(4)));
@@ -176,6 +181,43 @@ class StudySchedulerServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         verify(studyTaskDAO, never()).insert(org.mockito.ArgumentMatchers.any(StudyTask.class));
+    }
+
+    @Test
+    void completedTasksDoNotBlockNewStudySessions() {
+        List<RoadmapItem> items =
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", 5, 45, "IN_PROGRESS", "HIGH"));
+        StudyTask completed = task("Other task", 60, LocalDate.now(), LocalTime.of(9, 0));
+        completed.setStatus("COMPLETED");
+        configureIntegrations(items, List.of(completed), false);
+
+        assertEquals(1, schedulerService.generateSchedule());
+
+        ArgumentCaptor<StudyTask> taskCaptor = ArgumentCaptor.forClass(StudyTask.class);
+        verify(studyTaskDAO).insert(taskCaptor.capture());
+        assertEquals(101, taskCaptor.getValue().getRoadmapItemId());
+        assertEquals(LocalDate.now(), taskCaptor.getValue().getScheduledDate());
+        assertEquals(LocalTime.of(9, 0), taskCaptor.getValue().getStartTime());
+    }
+
+    @Test
+    void completedSessionDoesNotPushRemainingSessionsToALaterTime() {
+        List<RoadmapItem> items =
+                List.of(new RoadmapItem(
+                        101, 5, "Algorithms", "Study algorithms", 5, 90, "IN_PROGRESS", "HIGH"));
+        StudyTask completed = task("Algorithms", 45, LocalDate.now(), LocalTime.of(9, 0));
+        completed.setStatus("COMPLETED");
+        configureIntegrations(items, List.of(completed), false);
+        when(studyTaskDAO.existsDuplicate(
+                12, 41, "Algorithms", 5, "Study algorithms")).thenReturn(true);
+
+        assertEquals(1, schedulerService.generateSchedule());
+
+        ArgumentCaptor<StudyTask> taskCaptor = ArgumentCaptor.forClass(StudyTask.class);
+        verify(studyTaskDAO).insert(taskCaptor.capture());
+        assertEquals("Algorithms (continued)", taskCaptor.getValue().getTaskTitle());
+        assertEquals(LocalTime.of(9, 0), taskCaptor.getValue().getStartTime());
     }
 
     private void configureIntegrations(List<RoadmapItem> items, List<StudyTask> existingTasks,

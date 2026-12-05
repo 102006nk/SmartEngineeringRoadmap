@@ -1,10 +1,13 @@
 DROP TABLE IF EXISTS study_tasks;
 DROP TABLE IF EXISTS student_resource_progress;
+DROP TABLE IF EXISTS student_skills;
 DROP TABLE IF EXISTS learning_resources;
 DROP TABLE IF EXISTS roadmap_items;
 DROP TABLE IF EXISTS roadmaps;
 DROP TABLE IF EXISTS student_profiles;
 DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS skills;
+DROP TABLE IF EXISTS careers;
 DROP TABLE IF EXISTS branch_semester_subjects;
 DROP TABLE IF EXISTS semesters;
 DROP TABLE IF EXISTS branches;
@@ -37,6 +40,19 @@ CREATE TABLE users (
     email VARCHAR(150) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'STUDENT'
+);
+
+CREATE TABLE careers (
+    career_id INTEGER AUTO_INCREMENT PRIMARY KEY,
+    career_name VARCHAR(100) NOT NULL,
+    description CLOB
+);
+
+CREATE TABLE skills (
+    skill_id INTEGER AUTO_INCREMENT PRIMARY KEY,
+    skill_name VARCHAR(100) NOT NULL UNIQUE,
+    skill_category VARCHAR(100),
+    description CLOB
 );
 
 CREATE TABLE student_profiles (
@@ -75,12 +91,19 @@ CREATE TABLE roadmap_items (
     sequence_order INTEGER NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     target_date DATE,
-    CONSTRAINT fk_item_roadmap FOREIGN KEY (roadmap_id) REFERENCES roadmaps(roadmap_id)
+    subject_id INTEGER,
+    estimated_minutes INTEGER,
+    CONSTRAINT fk_item_roadmap FOREIGN KEY (roadmap_id) REFERENCES roadmaps(roadmap_id),
+    CONSTRAINT fk_item_subject FOREIGN KEY (subject_id)
+        REFERENCES branch_semester_subjects(subject_id),
+    CONSTRAINT chk_item_estimated_minutes
+        CHECK (estimated_minutes IS NULL OR estimated_minutes > 0)
 );
 
 CREATE TABLE learning_resources (
     resource_id INTEGER AUTO_INCREMENT PRIMARY KEY,
     subject_id INTEGER,
+    skill_id INTEGER,
     resource_title VARCHAR(200) NOT NULL,
     resource_type VARCHAR(30) NOT NULL,
     resource_url VARCHAR(500),
@@ -89,7 +112,19 @@ CREATE TABLE learning_resources (
     is_verified BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_resource_subject FOREIGN KEY (subject_id)
-        REFERENCES branch_semester_subjects(subject_id)
+        REFERENCES branch_semester_subjects(subject_id),
+    CONSTRAINT fk_resource_skill FOREIGN KEY (skill_id) REFERENCES skills(skill_id)
+);
+
+CREATE TABLE student_skills (
+    student_skill_id INTEGER AUTO_INCREMENT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    skill_id INTEGER NOT NULL,
+    proficiency VARCHAR(20) NOT NULL DEFAULT 'BEGINNER',
+    learning_status VARCHAR(20) NOT NULL DEFAULT 'NOT_STARTED',
+    CONSTRAINT uq_student_skill UNIQUE (user_id, skill_id),
+    CONSTRAINT fk_student_skill_user FOREIGN KEY (user_id) REFERENCES users(user_id),
+    CONSTRAINT fk_student_skill_skill FOREIGN KEY (skill_id) REFERENCES skills(skill_id)
 );
 
 CREATE TABLE student_resource_progress (

@@ -173,6 +173,7 @@ public class StudySchedulerService {
         LocalTime nextStart = STUDY_DAY_START;
         int created = 0;
 
+        int itemIndex = 0;
         for (RoadmapItem item : pendingItems) {
             int remainingMinutes = item.estimatedMinutes();
             int sessionNumber = 1;
@@ -221,7 +222,7 @@ public class StudySchedulerService {
                 task.setStartTime(sessionStart);
                 task.setEndTime(sessionEnd);
                 task.setEstimatedMinutes(sessionMinutes);
-                task.setPriority(normalizePriority(item.priority()));
+                task.setPriority(sequencePriority(itemIndex, pendingItems.size()));
                 task.setStatus("PENDING");
 
                 studyTaskDAO.insert(task);
@@ -231,18 +232,18 @@ public class StudySchedulerService {
                 sessionNumber++;
                 nextStart = sessionEnd.plusMinutes(BREAK_MINUTES);
             }
+            itemIndex++;
         }
         return created;
     }
 
-    private String normalizePriority(String priority) {
-        if (priority == null) {
-            return "MEDIUM";
+    private String sequencePriority(int itemIndex, int itemCount) {
+        int highPriorityCount = (itemCount + 2) / 3;
+        int mediumPriorityEnd = (itemCount * 2 + 2) / 3;
+        if (itemIndex < highPriorityCount) {
+            return "HIGH";
         }
-        return switch (priority.toUpperCase(Locale.ROOT)) {
-            case "LOW", "MEDIUM", "HIGH" -> priority.toUpperCase(Locale.ROOT);
-            default -> "MEDIUM";
-        };
+        return itemIndex < mediumPriorityEnd ? "MEDIUM" : "LOW";
     }
 
     private String sessionTitle(String title, int sessionNumber) {

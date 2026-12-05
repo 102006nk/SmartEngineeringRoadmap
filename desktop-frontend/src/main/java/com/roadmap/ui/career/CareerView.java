@@ -1,9 +1,11 @@
 
 package com.roadmap.ui.career;
 
-import com.roadmap.model.Career;
-import com.roadmap.model.Skill;
-import com.roadmap.service.CareerService;
+import com.roadmap.api.CareerApiClient;
+import com.roadmap.api.CareerDto;
+import com.roadmap.api.RoadmapApiClient;
+import com.roadmap.api.RoadmapDto;
+import com.roadmap.api.SkillOption;
 import com.roadmap.ui.MainApp;
 import com.roadmap.ui.roadmap.RoadmapView;
 
@@ -13,12 +15,10 @@ import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
-import java.util.List;
-
 public class CareerView {
 
-    private final CareerService careerService =
-            new CareerService();
+    private final CareerApiClient careerApiClient = new CareerApiClient();
+    private final RoadmapApiClient roadmapApiClient = new RoadmapApiClient();
 
     private final VBox root = new VBox(20);
 
@@ -49,7 +49,7 @@ public class CareerView {
 
         MainApp.styleLabel(subtitle);
 
-        ListView<Career> careerList =
+        ListView<CareerDto> careerList =
                 new ListView<>();
 
         careerList.setMinHeight(220);
@@ -63,11 +63,11 @@ public class CareerView {
                 + "-fx-padding: 5;");
 
         careerList.setCellFactory(list ->
-                new ListCell<Career>() {
+                new ListCell<CareerDto>() {
 
             @Override
             protected void updateItem(
-                    Career career, boolean empty) {
+                    CareerDto career, boolean empty) {
 
                 super.updateItem(career, empty);
 
@@ -78,7 +78,7 @@ public class CareerView {
                 } else {
 
                     setText(
-                            career.getCareerName());
+                            career.careerName());
 
                     setStyle(
                             "-fx-text-fill: #F1F5F9;"
@@ -129,8 +129,7 @@ public class CareerView {
 
         try {
 
-            careerList.getItems().addAll(
-                    careerService.getAllCareers());
+            careerList.getItems().addAll(careerApiClient.getCareers());
 
         } catch (Exception e) {
 
@@ -149,17 +148,14 @@ public class CareerView {
             }
 
             descriptionArea.setText(
-                    newValue.getDescription());
+                    newValue.description());
 
             skillsList.getItems().clear();
             message.setText("");
 
             try {
 
-                List<Skill> skills =
-                        careerService
-                        .getRequiredSkillsForCareer(
-                                newValue.getCareerName());
+                var skills = careerApiClient.getRequiredSkills(newValue.careerId());
 
                 if (skills.isEmpty()) {
                     message.setText(
@@ -167,10 +163,10 @@ public class CareerView {
                     return;
                 }
 
-                for (Skill skill : skills) {
+                for (SkillOption skill : skills) {
 
                     skillsList.getItems().add(
-                            skill.getSkillName());
+                            skill.skillName());
                 }
 
             } catch (Exception e) {
@@ -183,7 +179,7 @@ public class CareerView {
 
         generateButton.setOnAction(event -> {
 
-            Career selectedCareer =
+            CareerDto selectedCareer =
                     careerList.getSelectionModel()
                     .getSelectedItem();
 
@@ -195,13 +191,15 @@ public class CareerView {
                 return;
             }
 
-            MainApp.setScene(
-                    MainApp.createScene(
-                            new RoadmapView(
-                                    selectedCareer
-                                    .getCareerName())
-                            .getView(),
-                            1000, 750));
+            try {
+                RoadmapDto roadmap = roadmapApiClient.generate(selectedCareer.careerId());
+                MainApp.setScene(
+                        MainApp.createScene(
+                                new RoadmapView(roadmap).getView(),
+                                1000, 750));
+            } catch (Exception e) {
+                message.setText("Roadmap generation failed: " + e.getMessage());
+            }
         });
 
         VBox leftCard = new VBox(12);

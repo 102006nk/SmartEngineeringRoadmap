@@ -45,6 +45,12 @@ public class LearningResourceDAO {
 
     public List<LearningResource> findFiltered(Integer subjectId, Integer skillId,
                                                String difficulty, String searchTerm) {
+        return findFiltered(subjectId, skillId, difficulty, searchTerm, null);
+    }
+
+    public List<LearningResource> findFiltered(Integer subjectId, Integer skillId,
+                                               String difficulty, String searchTerm,
+                                               String resourceType) {
         boolean hasSkillId = hasSkillIdColumn();
         if (skillId != null && !hasSkillId) {
             throw new ResourceSkillMappingUnavailableException();
@@ -67,6 +73,10 @@ public class LearningResourceDAO {
             }
             sql.append(" AND difficulty = ?");
             params.add(normalizedDifficulty);
+        }
+        if (resourceType != null && !resourceType.isBlank()) {
+            sql.append(" AND UPPER(resource_type) = ?");
+            params.add(resourceType.trim().toUpperCase(Locale.ROOT));
         }
         if (searchTerm != null && !searchTerm.isBlank()) {
             String searchPattern = "%" + searchTerm.trim() + "%";

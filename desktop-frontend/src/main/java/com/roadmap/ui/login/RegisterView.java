@@ -81,10 +81,7 @@ public class RegisterView {
                         emailField.getText().trim(),
                         passwordField.getText());
 
-                message.setText(
-                        "Registration successful!");
-
-                MainApp.showLogin();
+                MainApp.showProfile();
 
             } catch (Exception e) {
 

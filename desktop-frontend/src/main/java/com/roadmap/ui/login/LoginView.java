@@ -2,7 +2,6 @@ package com.roadmap.ui.login;
 
 import com.roadmap.api.AuthApiClient;
 import com.roadmap.ui.MainApp;
-import com.roadmap.ui.profile.ProfileView;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -86,10 +85,7 @@ public class LoginView {
                         emailField.getText().trim(),
                         passwordField.getText());
 
-                MainApp.setScene(
-                        MainApp.createScene(
-                                new ProfileView().getView(),
-                                900, 700));
+                MainApp.showDashboard();
 
             } catch (Exception e) {
 

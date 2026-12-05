@@ -137,9 +137,8 @@ public class CareerService {
             return matchedSkills;
         }
 
-        List<String> keywords = findCareerSkills(careerName);
-
-        if (keywords == null) {
+        List<String> keywords = getRequiredSkillNamesForCareer(careerName);
+        if (keywords.isEmpty()) {
             return matchedSkills;
         }
 
@@ -158,10 +157,13 @@ public class CareerService {
         return matchedSkills;
     }
 
-    private List<String> findCareerSkills(String careerName) {
+    public static List<String> getRequiredSkillNamesForCareer(String careerName) {
+        if (careerName == null || careerName.isBlank()) {
+            return List.of();
+        }
         String normalizedCareer = normalize(careerName);
 
-        return CAREER_SKILLS.entrySet().stream()
+        List<String> mappedSkills = CAREER_SKILLS.entrySet().stream()
                 .filter(entry ->
                         normalizedCareer.contains(
                                 normalize(entry.getKey())))
@@ -170,7 +172,19 @@ public class CareerService {
                                 normalize(first.getKey()).length(),
                                 normalize(second.getKey()).length()))
                 .map(Map.Entry::getValue)
-                .orElse(null);
+                .orElse(List.of());
+        return mappedSkills.stream()
+                .map(CareerService::canonicalSkillName)
+                .distinct()
+                .toList();
+    }
+
+    private static String canonicalSkillName(String skillName) {
+        return switch (normalize(skillName)) {
+            case "data structures", "algorithms" -> "Data Structures and Algorithms";
+            case "networking" -> "Computer Networks";
+            default -> skillName;
+        };
     }
 
     private static String normalize(String value) {

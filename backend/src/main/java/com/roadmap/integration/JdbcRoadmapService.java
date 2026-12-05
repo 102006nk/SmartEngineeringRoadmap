@@ -50,22 +50,24 @@ public class JdbcRoadmapService implements RoadmapService {
         if (profile == null) {
             return List.of();
         }
-        String statusFilter = pendingOnly ? " AND status = 'PENDING'" : "";
+        String statusFilter = pendingOnly ? " AND ri.status = 'PENDING'\n" : "";
         String sql = """
-                SELECT item_title, item_description
-                FROM roadmap_items
-                WHERE roadmap_id = ?
+                SELECT ri.item_title, ri.item_description, ri.subject_id,
+                       ri.estimated_minutes
+                FROM roadmap_items ri
+                WHERE ri.roadmap_id = ?
                 """ + statusFilter + """
-                AND roadmap_id IN (
+                AND ri.roadmap_id IN (
                     SELECT roadmap_id FROM roadmaps WHERE roadmap_id = ? AND user_id = ?
                 )
-                ORDER BY sequence_order, item_id
+                ORDER BY ri.sequence_order, ri.item_id
                 """;
         return jdbcTemplate.query(sql, (rs, rowNum) -> new RoadmapItem(
                 rs.getString("item_title"),
                 rs.getString("item_description"),
-                null,
-                0,
+                rs.getObject("subject_id", Integer.class),
+                rs.getObject("estimated_minutes", Integer.class) == null
+                        ? 0 : rs.getInt("estimated_minutes"),
                 "MEDIUM"), roadmapId, roadmapId, profile.userId());
     }
 }

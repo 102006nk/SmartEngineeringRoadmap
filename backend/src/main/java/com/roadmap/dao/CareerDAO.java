@@ -16,7 +16,8 @@ public class CareerDAO {
 
         List<Career> careers = new ArrayList<>();
 
-        String sql = "SELECT career_id, career_name, description FROM careers";
+        String sql = "SELECT career_id, career_name, description "
+                   + "FROM careers ORDER BY career_name, career_id";
 
         try (Connection connection = DBConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql);

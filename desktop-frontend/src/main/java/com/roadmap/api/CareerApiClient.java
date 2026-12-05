@@ -1,0 +1,28 @@
+package com.roadmap.api;
+
+import java.util.List;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+
+public class CareerApiClient {
+    private static final TypeReference<List<CareerDto>> CAREERS = new TypeReference<>() {};
+    private static final TypeReference<List<SkillOption>> SKILLS = new TypeReference<>() {};
+
+    private final BackendHttpClient httpClient;
+
+    public CareerApiClient() {
+        this(new BackendHttpClient());
+    }
+
+    public CareerApiClient(BackendHttpClient httpClient) {
+        this.httpClient = httpClient;
+    }
+
+    public List<CareerDto> getCareers() {
+        return httpClient.get("/api/careers", CAREERS);
+    }
+
+    public List<SkillOption> getRequiredSkills(int careerId) {
+        return httpClient.get("/api/careers/" + careerId + "/skills", SKILLS);
+    }
+}

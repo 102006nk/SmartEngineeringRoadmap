@@ -37,7 +37,9 @@ class JdbcRoadmapServiceTest {
                     item_title VARCHAR(150) NOT NULL,
                     item_description VARCHAR(500),
                     sequence_order INTEGER NOT NULL,
-                    status VARCHAR(20) NOT NULL
+                    status VARCHAR(20) NOT NULL,
+                    subject_id INTEGER,
+                    estimated_minutes INTEGER
                 )
                 """);
         jdbcTemplate.update("""
@@ -47,10 +49,11 @@ class JdbcRoadmapServiceTest {
                 """);
         jdbcTemplate.update("""
                 INSERT INTO roadmap_items
-                    (item_id, roadmap_id, skill_id, item_title, item_description, sequence_order, status)
-                VALUES (1, 7, 5, 'Review graph theory', 'Study graph traversal', 1, 'PENDING'),
-                       (2, 7, 6, 'Completed item', 'Already done', 2, 'COMPLETED'),
-                       (3, 8, 8, 'Another learner roadmap', 'Not visible', 1, 'PENDING')
+                    (item_id, roadmap_id, skill_id, item_title, item_description, sequence_order,
+                     status, subject_id, estimated_minutes)
+                VALUES (1, 7, 5, 'Review graph theory', 'Study graph traversal', 1, 'PENDING', 9, 75),
+                       (2, 7, 6, 'Completed item', 'Already done', 2, 'COMPLETED', NULL, NULL),
+                       (3, 8, 8, 'Another learner roadmap', 'Not visible', 1, 'PENDING', NULL, NULL)
                 """);
         StudentProfileService profileService = new StudentProfileService() {
             @Override
@@ -75,7 +78,7 @@ class JdbcRoadmapServiceTest {
     void returnsOnlyTheAuthenticatedStudentsActiveRoadmapItems() {
         assertEquals(7, roadmapService.getActiveRoadmap());
         assertEquals(List.of(new RoadmapItem(
-                "Review graph theory", "Study graph traversal", null, 0, "MEDIUM")),
+                "Review graph theory", "Study graph traversal", 9, 75, "MEDIUM")),
                 roadmapService.getPendingRoadmapItems());
         assertTrue(roadmapService.getRoadmapItemsByRoadmapId(8).isEmpty());
     }

@@ -25,8 +25,10 @@ public class ResourceController {
             @RequestParam(required = false) Integer subjectId,
             @RequestParam(required = false) Integer skillId,
             @RequestParam(required = false) String difficulty,
-            @RequestParam(required = false) String search) {
-        return learningResourceService.filterResources(subjectId, skillId, difficulty, search);
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String type) {
+        return learningResourceService.filterResources(
+                subjectId, skillId, difficulty, search, type);
     }
 
     @GetMapping("/by-skill/{skillId}")

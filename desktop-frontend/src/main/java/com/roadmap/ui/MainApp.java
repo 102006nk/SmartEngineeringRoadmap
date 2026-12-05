@@ -4,12 +4,19 @@ package com.roadmap.ui;
 import com.roadmap.ui.login.LoginView;
 import com.roadmap.ui.profile.ProfileView;
 import com.roadmap.ui.career.CareerView;
+import com.roadmap.ui.resources.ResourcesView;
+import com.roadmap.ui.roadmap.RoadmapView;
+import com.roadmap.ui.schedule.StudyScheduleView;
+import com.roadmap.api.RoadmapApiClient;
+import com.roadmap.api.RoadmapDto;
+import com.roadmap.util.SessionManager;
 
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.Alert;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
@@ -88,6 +95,37 @@ public class MainApp extends Application {
                 createScene(
                         new CareerView().getView(),
                         1000, 750));
+    }
+
+    public static void showRoadmap() {
+        try {
+            RoadmapDto roadmap = new RoadmapApiClient().getActiveRoadmap();
+            if (roadmap == null) {
+                showCareer();
+                return;
+            }
+            primaryStage.setScene(createScene(new RoadmapView(roadmap).getView(), 1000, 750));
+        } catch (Exception e) {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setHeaderText("Roadmap could not be loaded");
+            alert.setContentText(e.getMessage());
+            alert.showAndWait();
+        }
+    }
+
+    public static void showResources() {
+        primaryStage.setScene(
+                createScene(new ResourcesView().getView(), 1100, 780));
+    }
+
+    public static void showSchedule() {
+        primaryStage.setScene(
+                createScene(new StudyScheduleView().getView(), 1000, 750));
+    }
+
+    public static void logout() {
+        SessionManager.logout();
+        showLogin();
     }
 
     // GENERAL SCENE SWITCHING

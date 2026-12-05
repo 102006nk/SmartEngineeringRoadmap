@@ -1,10 +1,12 @@
 
 package com.roadmap.ui.profile;
 
-import com.roadmap.dao.BranchDAO;
-import com.roadmap.dao.SemesterDAO;
-import com.roadmap.model.StudentProfile;
-import com.roadmap.service.StudentProfileService;
+import com.roadmap.api.ReferenceApiClient;
+import com.roadmap.api.ReferenceOption;
+import com.roadmap.api.SkillOption;
+import com.roadmap.api.StudentProfileApiClient;
+import com.roadmap.api.StudentProfileDto;
+import com.roadmap.api.StudentSkillDto;
 import com.roadmap.ui.MainApp;
 import com.roadmap.ui.career.CareerView;
 
@@ -14,19 +16,21 @@ import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 
-import java.util.Map;
+import java.util.List;
 
 public class ProfileView {
 
-    private final StudentProfileService profileService =
-            new StudentProfileService();
+    private final ReferenceApiClient referenceApiClient =
+            new ReferenceApiClient();
+    private final StudentProfileApiClient profileApiClient =
+            new StudentProfileApiClient();
 
     private final VBox root = new VBox(12);
 
-    private final ComboBox<Integer> branchCombo =
+    private final ComboBox<ReferenceOption> branchCombo =
             new ComboBox<>();
 
-    private final ComboBox<Integer> semesterCombo =
+    private final ComboBox<ReferenceOption> semesterCombo =
             new ComboBox<>();
 
     private final TextField interestsField =
@@ -41,38 +45,19 @@ public class ProfileView {
     private final TextField studyHoursField =
             new TextField();
 
+    private final ComboBox<SkillOption> skillCombo = new ComboBox<>();
+    private final ComboBox<String> proficiencyCombo = new ComboBox<>();
+    private final ComboBox<String> learningStatusCombo = new ComboBox<>();
+    private final ListView<StudentSkillDto> studentSkillsList = new ListView<>();
     private final Label message = new Label();
 
-    private final Map<Integer, String> branches;
-    private final Map<Integer, String> semesters;
-
-    private StudentProfile existingProfile;
+    private StudentProfileDto existingProfile;
 
     public ProfileView() {
-
-        Map<Integer, String> loadedBranches;
-        Map<Integer, String> loadedSemesters;
-
-        try {
-
-            loadedBranches =
-                    new BranchDAO().getAllBranches();
-
-            loadedSemesters =
-                    new SemesterDAO().getAllSemesters();
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Unable to load branches/semesters: "
-                    + e.getMessage(), e);
-        }
-
-        branches = loadedBranches;
-        semesters = loadedSemesters;
-
         buildUI();
+        loadReferenceData();
         loadExistingProfile();
+        loadStudentSkills();
     }
 
     private void buildUI() {
@@ -99,73 +84,8 @@ public class ProfileView {
 
         MainApp.styleLabel(subtitle);
 
-        branchCombo.setPromptText(
-                "Select Branch");
-
-        branchCombo.getItems().addAll(
-                branches.keySet());
-
-        branchCombo.setCellFactory(list ->
-                new ListCell<Integer>() {
-            @Override
-            protected void updateItem(
-                    Integer id, boolean empty) {
-
-                super.updateItem(id, empty);
-
-                setText(empty || id == null
-                        ? null
-                        : branches.get(id));
-            }
-        });
-
-        branchCombo.setButtonCell(
-                new ListCell<Integer>() {
-            @Override
-            protected void updateItem(
-                    Integer id, boolean empty) {
-
-                super.updateItem(id, empty);
-
-                setText(empty || id == null
-                        ? null
-                        : branches.get(id));
-            }
-        });
-
-        semesterCombo.setPromptText(
-                "Select Semester");
-
-        semesterCombo.getItems().addAll(
-                semesters.keySet());
-
-        semesterCombo.setCellFactory(list ->
-                new ListCell<Integer>() {
-            @Override
-            protected void updateItem(
-                    Integer id, boolean empty) {
-
-                super.updateItem(id, empty);
-
-                setText(empty || id == null
-                        ? null
-                        : semesters.get(id));
-            }
-        });
-
-        semesterCombo.setButtonCell(
-                new ListCell<Integer>() {
-            @Override
-            protected void updateItem(
-                    Integer id, boolean empty) {
-
-                super.updateItem(id, empty);
-
-                setText(empty || id == null
-                        ? null
-                        : semesters.get(id));
-            }
-        });
+        branchCombo.setPromptText("Select Branch");
+        semesterCombo.setPromptText("Select Semester");
 
         styleCombo(branchCombo);
         styleCombo(semesterCombo);
@@ -197,6 +117,29 @@ public class ProfileView {
 
         MainApp.styleButton(careerButton, false);
 
+        Button dashboardButton = new Button("Continue to Dashboard");
+        MainApp.styleButton(dashboardButton, false);
+
+        skillCombo.setPromptText("Add a skill you already know");
+        proficiencyCombo.getItems().setAll("BEGINNER", "INTERMEDIATE", "ADVANCED");
+        proficiencyCombo.setValue("BEGINNER");
+        learningStatusCombo.getItems().setAll("NOT_STARTED", "LEARNING", "COMPLETED");
+        learningStatusCombo.setValue("NOT_STARTED");
+        styleCombo(skillCombo);
+        styleCombo(proficiencyCombo);
+        styleCombo(learningStatusCombo);
+        studentSkillsList.setPrefHeight(130);
+        studentSkillsList.setStyle(
+                "-fx-background-color: #111C30;"
+                + "-fx-control-inner-background: #111C30;"
+                + "-fx-border-color: #25334A;"
+                + "-fx-border-radius: 10;");
+
+        Button addSkillButton = new Button("Add / Update Skill");
+        MainApp.styleButton(addSkillButton, false);
+        Button removeSkillButton = new Button("Remove Selected Skill");
+        MainApp.styleButton(removeSkillButton, false);
+
         MainApp.styleMessage(message);
 
         saveButton.setOnAction(event ->
@@ -209,6 +152,9 @@ public class ProfileView {
                             new CareerView().getView(),
                             1000, 750));
         });
+        dashboardButton.setOnAction(event -> MainApp.showDashboard());
+        addSkillButton.setOnAction(event -> saveStudentSkill());
+        removeSkillButton.setOnAction(event -> removeStudentSkill());
 
         card.getChildren().addAll(
                 title,
@@ -219,16 +165,23 @@ public class ProfileView {
                 existingSkillsField,
                 careerGoalField,
                 studyHoursField,
+                new Label("Skills you already know"),
+                studentSkillsList,
+                skillCombo,
+                proficiencyCombo,
+                learningStatusCombo,
+                addSkillButton,
+                removeSkillButton,
                 saveButton,
                 careerButton,
+                dashboardButton,
                 message
         );
 
         root.getChildren().add(card);
     }
 
-    private void styleCombo(
-            ComboBox<Integer> combo) {
+    private void styleCombo(ComboBox<?> combo) {
 
         combo.setMaxWidth(Double.MAX_VALUE);
         combo.setMinHeight(45);
@@ -247,7 +200,7 @@ public class ProfileView {
         try {
 
             existingProfile =
-                    profileService.getCurrentProfile();
+                    profileApiClient.getProfile();
 
             if (existingProfile == null) {
 
@@ -257,25 +210,20 @@ public class ProfileView {
                 return;
             }
 
-            branchCombo.setValue(
-                    existingProfile.getBranchId());
-
-            semesterCombo.setValue(
-                    existingProfile.getSemesterId());
+            selectReference(branchCombo, existingProfile.branchId());
+            selectReference(semesterCombo, existingProfile.semesterId());
 
             interestsField.setText(
-                    existingProfile.getInterests());
+                    existingProfile.interests());
 
             existingSkillsField.setText(
-                    existingProfile.getExistingSkills());
+                    existingProfile.existingSkills());
 
             careerGoalField.setText(
-                    existingProfile.getCareerGoal());
+                    existingProfile.careerGoal());
 
             studyHoursField.setText(
-                    String.valueOf(
-                            existingProfile
-                            .getDailyStudyHours()));
+                    existingProfile.dailyStudyHours().toPlainString());
 
             message.setText(
                     "Existing profile loaded.");
@@ -292,14 +240,13 @@ public class ProfileView {
 
         try {
 
-            Integer branchId =
+            ReferenceOption branch =
                     branchCombo.getValue();
 
-            Integer semesterId =
+            ReferenceOption semester =
                     semesterCombo.getValue();
 
-            if (branchId == null
-                    || semesterId == null) {
+            if (branch == null || semester == null) {
 
                 message.setText(
                         "Select branch and semester.");
@@ -310,48 +257,14 @@ public class ProfileView {
             double hours = Double.parseDouble(
                     studyHoursField.getText().trim());
 
-            StudentProfile profile =
-                    new StudentProfile(
-                            existingProfile == null
-                                    ? 0
-                                    : existingProfile
-                                    .getProfileId(),
-
-                            0,
-                            branchId,
-                            semesterId,
-                            interestsField.getText(),
-                            existingSkillsField.getText(),
-                            careerGoalField.getText(),
-                            hours
-                    );
-
-            if (existingProfile == null) {
-
-                int profileId =
-                        profileService.saveProfile(
-                                profile);
-
-                message.setText(
-                        "Profile saved. ID: "
-                        + profileId);
-
-                existingProfile =
-                        profileService
-                        .getCurrentProfile();
-
-            } else {
-
-                boolean updated =
-                        profileService
-                        .updateCurrentProfile(
-                                profile);
-
-                message.setText(
-                        updated
-                        ? "Profile updated successfully."
-                        : "Profile update failed.");
-            }
+            existingProfile = profileApiClient.saveProfile(
+                    branch.id(),
+                    semester.id(),
+                    interestsField.getText(),
+                    existingSkillsField.getText(),
+                    careerGoalField.getText(),
+                    java.math.BigDecimal.valueOf(hours));
+            message.setText("Profile saved successfully.");
 
         } catch (NumberFormatException e) {
 
@@ -363,6 +276,62 @@ public class ProfileView {
             message.setText(
                     "Error: " + e.getMessage());
         }
+    }
+
+    private void loadReferenceData() {
+        try {
+            branchCombo.getItems().setAll(referenceApiClient.getBranches());
+            semesterCombo.getItems().setAll(referenceApiClient.getSemesters());
+            skillCombo.getItems().setAll(referenceApiClient.getSkills());
+        } catch (Exception e) {
+            message.setText("Reference data could not be loaded: " + e.getMessage());
+        }
+    }
+
+    private void loadStudentSkills() {
+        try {
+            studentSkillsList.getItems().setAll(profileApiClient.getStudentSkills());
+        } catch (Exception e) {
+            message.setText("Existing skills could not be loaded: " + e.getMessage());
+        }
+    }
+
+    private void saveStudentSkill() {
+        SkillOption skill = skillCombo.getValue();
+        if (skill == null) {
+            message.setText("Select a skill to add.");
+            return;
+        }
+        try {
+            profileApiClient.addOrUpdateSkill(
+                    skill.skillId(), proficiencyCombo.getValue(), learningStatusCombo.getValue());
+            loadStudentSkills();
+            message.setText("Skill saved.");
+        } catch (Exception e) {
+            message.setText("Skill update failed: " + e.getMessage());
+        }
+    }
+
+    private void removeStudentSkill() {
+        StudentSkillDto selected = studentSkillsList.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            message.setText("Select a skill to remove.");
+            return;
+        }
+        try {
+            profileApiClient.removeSkill(selected.skillId());
+            loadStudentSkills();
+            message.setText("Skill removed.");
+        } catch (Exception e) {
+            message.setText("Skill removal failed: " + e.getMessage());
+        }
+    }
+
+    private void selectReference(ComboBox<ReferenceOption> combo, int id) {
+        combo.getItems().stream()
+                .filter(option -> option.id() == id)
+                .findFirst()
+                .ifPresent(combo::setValue);
     }
 
     public Parent getView() {

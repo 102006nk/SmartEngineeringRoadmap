@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -26,8 +26,24 @@ public class AuthApiService {
     }
 
     public AuthResponse register(RegisterRequest request) {
-        String name = request.name().trim();
-        String email = normalizeEmail(request.email());
+        String name = request.name() == null ? "" : request.name().trim();
+        String email = request.email() == null ? "" : normalizeEmail(request.email());
+        if (name.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Name cannot be empty");
+        }
+        if (email.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Email cannot be empty");
+        }
+        if (request.password() == null || request.password().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Password cannot be empty");
+        }
+        if (request.password().length() < 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Password must be at least 8 characters");
+        }
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Password must not exceed 72 UTF-8 bytes");
@@ -49,7 +65,7 @@ public class AuthApiService {
                 statement.setString(4, "STUDENT");
                 return statement;
             }, keyHolder);
-        } catch (DuplicateKeyException exception) {
+        } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Email is already registered", exception);
         }

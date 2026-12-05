@@ -1,4 +1,4 @@
-package com.roadmap.api;
+package com.smartengineering.roadmap.api;
 
 public record ReferenceOption(int id, String name) {
     @Override

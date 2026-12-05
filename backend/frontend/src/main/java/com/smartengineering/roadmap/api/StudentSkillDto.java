@@ -1,4 +1,4 @@
-package com.roadmap.api;
+package com.smartengineering.roadmap.api;
 
 public record StudentSkillDto(
         int skillId,
@@ -6,8 +6,4 @@ public record StudentSkillDto(
         String skillCategory,
         String proficiency,
         String learningStatus) {
-    @Override
-    public String toString() {
-        return skillName + " (" + proficiency + ", " + learningStatus + ")";
-    }
 }

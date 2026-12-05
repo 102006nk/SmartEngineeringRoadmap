@@ -18,11 +18,17 @@ public final class LearningResourcesApiClient {
 
     public CompletableFuture<List<LearningResourceDto>> getResources(
             Integer subjectId, Integer skillId, String difficulty, String search) {
+        return getResources(subjectId, skillId, difficulty, search, null);
+    }
+
+    public CompletableFuture<List<LearningResourceDto>> getResources(
+            Integer subjectId, Integer skillId, String difficulty, String search, String type) {
         Map<String, String> parameters = new LinkedHashMap<>();
         add(parameters, "subjectId", subjectId);
         add(parameters, "skillId", skillId);
         add(parameters, "difficulty", difficulty);
         add(parameters, "search", search);
+        add(parameters, "type", type);
         return httpClient.get("/api/resources" + BackendHttpClient.query(parameters), RESOURCE_LIST);
     }
 

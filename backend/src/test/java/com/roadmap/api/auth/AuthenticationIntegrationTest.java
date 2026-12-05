@@ -80,6 +80,23 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
+    void rejectsBlankNameAndShortPasswordDuringRegistration() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"   ","email":"blank-name@example.test","password":"password-123"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Valid Name","email":"short-password@example.test","password":"short"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void loginIssuesJwtAndRejectsInvalidCredentials() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

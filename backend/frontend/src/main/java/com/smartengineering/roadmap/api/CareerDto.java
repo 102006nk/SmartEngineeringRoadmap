@@ -1,4 +1,4 @@
-package com.roadmap.api;
+package com.smartengineering.roadmap.api;
 
 public record CareerDto(int careerId, String careerName, String description) {
     @Override

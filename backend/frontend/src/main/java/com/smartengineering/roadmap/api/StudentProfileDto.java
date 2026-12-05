@@ -1,4 +1,4 @@
-package com.roadmap.api;
+package com.smartengineering.roadmap.api;
 
 import java.math.BigDecimal;
 

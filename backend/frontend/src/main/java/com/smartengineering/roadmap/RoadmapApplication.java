@@ -14,10 +14,22 @@ import com.smartengineering.roadmap.api.BackendHttpClient;
 import com.smartengineering.roadmap.api.AuthApiClient;
 import com.smartengineering.roadmap.api.AuthResponse;
 import com.smartengineering.roadmap.api.BookmarksApiClient;
+import com.smartengineering.roadmap.api.CareerApiClient;
+import com.smartengineering.roadmap.api.CareerDto;
 import com.smartengineering.roadmap.api.LearningResourceDto;
 import com.smartengineering.roadmap.api.LearningResourcesApiClient;
+import com.smartengineering.roadmap.api.ReferenceApiClient;
+import com.smartengineering.roadmap.api.ReferenceOption;
 import com.smartengineering.roadmap.api.ResourceProgressApiClient;
+import com.smartengineering.roadmap.api.RoadmapApiClient;
+import com.smartengineering.roadmap.api.RoadmapDto;
+import com.smartengineering.roadmap.api.RoadmapItemDto;
+import com.smartengineering.roadmap.api.SkillOption;
+import com.smartengineering.roadmap.api.StudentProfileApiClient;
+import com.smartengineering.roadmap.api.StudentProfileDto;
 import com.smartengineering.roadmap.api.StudentResourceProgressDto;
+import com.smartengineering.roadmap.api.StudentSkillDto;
+import com.smartengineering.roadmap.api.SubjectOption;
 import com.smartengineering.roadmap.api.StudyScheduleApiClient;
 import com.smartengineering.roadmap.api.StudyTaskDto;
 import com.smartengineering.roadmap.api.StudyTasksApiClient;
@@ -33,12 +45,13 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.Alert;
 import javafx.scene.layout.BorderPane;
@@ -62,6 +75,10 @@ public class RoadmapApplication extends Application {
 
     private final BackendHttpClient backendHttpClient = BackendHttpClient.fromEnvironment();
     private final AuthApiClient authApi = new AuthApiClient(backendHttpClient);
+    private final ReferenceApiClient referenceApi = new ReferenceApiClient(backendHttpClient);
+    private final StudentProfileApiClient profileApi = new StudentProfileApiClient(backendHttpClient);
+    private final CareerApiClient careerApi = new CareerApiClient(backendHttpClient);
+    private final RoadmapApiClient roadmapApi = new RoadmapApiClient(backendHttpClient);
     private final LearningResourcesApiClient learningResourcesApi = new LearningResourcesApiClient(backendHttpClient);
     private final BookmarksApiClient bookmarksApi = new BookmarksApiClient(backendHttpClient);
     private final ResourceProgressApiClient resourceProgressApi = new ResourceProgressApiClient(backendHttpClient);
@@ -90,6 +107,8 @@ public class RoadmapApplication extends Application {
     private VBox roadmapTaskList;
     private VBox progressTaskList;
     private VBox progressResourceList;
+    private VBox roadmapItemList;
+    private Button scheduleGenerateButton;
     private PauseTransition resourceSearchDelay;
     private Set<Integer> bookmarkedResourceIds = Set.of();
     private Map<Integer, String> resourceStatuses = Map.of();
@@ -123,18 +142,33 @@ public class RoadmapApplication extends Application {
         checkBackendConnection();
     }
 
+    private void showAuthenticationError(Stage owner, String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.initOwner(owner);
+        alert.setTitle(title);
+        alert.setHeaderText(title);
+        alert.setContentText(message);
+        alert.showAndWait();
+    }
+
     private boolean authenticate(Stage owner) {
         while (true) {
+            TextField name = new TextField();
+            name.setPromptText("Full name");
             TextField email = new TextField();
             email.setPromptText("Email address");
             PasswordField password = new PasswordField();
             password.setPromptText("Password");
+            PasswordField confirmPassword = new PasswordField();
+            confirmPassword.setPromptText("Confirm password");
 
             GridPane form = new GridPane();
             form.setHgap(10);
             form.setVgap(10);
-            form.addRow(0, new Label("Email"), email);
-            form.addRow(1, new Label("Password"), password);
+            form.addRow(0, new Label("Name"), name);
+            form.addRow(1, new Label("Email"), email);
+            form.addRow(2, new Label("Password"), password);
+            form.addRow(3, new Label("Confirm"), confirmPassword);
 
             ButtonType signIn = new ButtonType("Sign in", ButtonBar.ButtonData.OK_DONE);
             ButtonType register = new ButtonType("Create account", ButtonBar.ButtonData.OTHER);
@@ -154,17 +188,29 @@ public class RoadmapApplication extends Application {
             try {
                 AuthResponse response;
                 if (selected == register) {
-                    TextInputDialog namePrompt = new TextInputDialog();
-                    namePrompt.initOwner(owner);
-                    namePrompt.setTitle("Create your account");
-                    namePrompt.setHeaderText("Enter your name");
-                    namePrompt.setContentText("Name:");
-                    var name = namePrompt.showAndWait();
-                    if (name.isEmpty()) {
+                    if (name.getText().isBlank()) {
+                        showAuthenticationError(owner,
+                                "Create account", "Name cannot be empty");
+                        continue;
+                    }
+                    if (email.getText().isBlank()
+                            || !email.getText().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                        showAuthenticationError(owner,
+                                "Create account", "Enter a valid email address");
+                        continue;
+                    }
+                    if (password.getText().length() < 8) {
+                        showAuthenticationError(owner,
+                                "Create account", "Password must be at least 8 characters");
+                        continue;
+                    }
+                    if (!password.getText().equals(confirmPassword.getText())) {
+                        showAuthenticationError(owner,
+                                "Create account", "Passwords do not match");
                         continue;
                     }
                     response = authApi.register(
-                            name.get(), email.getText(), password.getText()).join();
+                            name.getText(), email.getText(), password.getText()).join();
                 } else {
                     response = authApi.login(email.getText(), password.getText()).join();
                 }
@@ -210,6 +256,8 @@ public class RoadmapApplication extends Application {
         VBox navigation = new VBox(7);
         navigation.getChildren().addAll(
             navButton("Dashboard", "▦"),
+            navButton("My profile", "◎"),
+            navButton("Explore careers", "◇"),
             navButton("My roadmap", "⌁"),
             navButton("Skills", "◇"),
             navButton("Resources", "▤"),
@@ -327,6 +375,8 @@ public class RoadmapApplication extends Application {
         int semester = (year - 1) * 2 + semesterSelector.getValue();
         pageSubtitle.setText(branch + "  ·  Year " + year + "  ·  Semester " + semester);
         List<javafx.scene.Node> content = switch (currentPage) {
+            case "My profile" -> profilePage();
+            case "Explore careers" -> careersPage();
             case "My roadmap" -> roadmapPage();
             case "Skills" -> skillsPage();
             case "Resources" -> resourcesPage();
@@ -343,10 +393,14 @@ public class RoadmapApplication extends Application {
 
         switch (currentPage) {
             case "Dashboard" -> loadDashboardData();
-            case "My roadmap" -> loadRoadmapTasks();
+            case "My profile" -> loadProfileData();
+            case "Explore careers" -> loadCareers();
+            case "My roadmap" -> {
+                loadRoadmapTasks();
+                loadRoadmapItems();
+            }
             case "Resources" -> loadResources();
-            case "Skills" -> showNotice(
-                    "Skills are not exposed by the current backend API, so no sample student skill data is shown.", false);
+            case "Skills" -> loadSkillsData();
             case "Study progress" -> loadProgressData();
             default -> {
             }
@@ -509,25 +563,126 @@ public class RoadmapApplication extends Application {
         List<javafx.scene.Node> nodes = new ArrayList<>();
         nodes.add(pageIntro("Your study roadmap",
             "Upcoming items are loaded from your active backend roadmap."));
-        Button generate = primaryButton("Generate study schedule");
-        generate.setOnAction(event -> generateSchedule());
-        nodes.add(generate);
+        VBox roadmapItemsCard = card();
+        roadmapItemsCard.setSpacing(14);
+        roadmapItemsCard.getChildren().add(cardHeading("Career roadmap items",
+                "Configure subjects and durations, then generate study tasks."));
+        roadmapItemList = new VBox(12);
+        roadmapItemsCard.getChildren().add(roadmapItemList);
+        nodes.add(roadmapItemsCard);
+        scheduleGenerateButton = primaryButton("Generate study schedule");
+        scheduleGenerateButton.setDisable(true);
+        scheduleGenerateButton.setOnAction(event -> generateSchedule());
+        nodes.add(scheduleGenerateButton);
         nodes.add(sectionHeading("Upcoming roadmap tasks", "GET /api/study-schedule/upcoming"));
         roadmapTaskList = new VBox(12);
         nodes.add(roadmapTaskList);
-        nodes.add(unavailableCard(
-                "Subject milestones and roadmap editing are not exposed by the current REST API.",
-                "This screen displays actual scheduled roadmap items only; it does not fabricate curriculum progress."));
+        return nodes;
+    }
+
+    private List<javafx.scene.Node> profilePage() {
+        List<javafx.scene.Node> nodes = new ArrayList<>();
+        nodes.add(pageIntro("Complete your student profile",
+                "Keep your branch, semester, interests, career goal, and study availability current."));
+
+        VBox card = card();
+        card.setSpacing(12);
+        ComboBox<ReferenceOption> branch = new ComboBox<>();
+        branch.setId("profile-branch");
+        branch.setPromptText("Select branch");
+        branch.setMaxWidth(Double.MAX_VALUE);
+        ComboBox<ReferenceOption> semester = new ComboBox<>();
+        semester.setId("profile-semester");
+        semester.setPromptText("Select semester");
+        semester.setMaxWidth(Double.MAX_VALUE);
+        TextField interests = new TextField();
+        interests.setId("profile-interests");
+        interests.setPromptText("Your interests");
+        TextField existingSkills = new TextField();
+        existingSkills.setId("profile-skills");
+        existingSkills.setPromptText("Existing skills");
+        TextField careerGoal = new TextField();
+        careerGoal.setId("profile-career");
+        careerGoal.setPromptText("Career goal");
+        TextField dailyHours = new TextField();
+        dailyHours.setId("profile-hours");
+        dailyHours.setPromptText("Daily study hours");
+        Button save = primaryButton("Save profile");
+        save.setOnAction(event -> saveProfile());
+        card.getChildren().addAll(
+                cardHeading("Academic profile", "Used by roadmaps and study scheduling"),
+                branch, semester, interests, existingSkills, careerGoal, dailyHours, save);
+        nodes.add(card);
+        return nodes;
+    }
+
+    private List<javafx.scene.Node> careersPage() {
+        List<javafx.scene.Node> nodes = new ArrayList<>();
+        nodes.add(pageIntro("Explore careers",
+                "Choose a career and generate a personalized roadmap."));
+
+        HBox content = new HBox(16);
+        VBox careersCard = card();
+        careersCard.setPrefWidth(350);
+        careersCard.getChildren().add(cardHeading("Career options", "Select a career"));
+        ListView<CareerDto> careers = new ListView<>();
+        careers.setId("career-list");
+        careers.setPrefHeight(300);
+        careersCard.getChildren().add(careers);
+
+        VBox detailCard = card();
+        HBox.setHgrow(detailCard, Priority.ALWAYS);
+        detailCard.setSpacing(12);
+        TextArea description = new TextArea();
+        description.setId("career-description");
+        description.setEditable(false);
+        description.setPrefRowCount(4);
+        description.setWrapText(true);
+        ListView<String> skills = new ListView<>();
+        skills.setId("career-skills");
+        skills.setPrefHeight(180);
+        Button generate = primaryButton("Generate career roadmap");
+        generate.setId("career-generate");
+        generate.setOnAction(event -> generateCareerRoadmap());
+        detailCard.getChildren().addAll(
+                cardHeading("Career overview", "Description and required skills"),
+                description, skills, generate);
+        content.getChildren().addAll(careersCard, detailCard);
+        nodes.add(content);
         return nodes;
     }
 
     private List<javafx.scene.Node> skillsPage() {
         List<javafx.scene.Node> nodes = new ArrayList<>();
         nodes.add(pageIntro("Build skills that travel with you",
-            "Skill data is shown only when the backend provides it."));
-        nodes.add(unavailableCard(
-                "The backend currently has no skills endpoint or student skill-progress table.",
-                "No sample skills or progress percentages are presented as real student data."));
+                "Track catalog skills, proficiency, and learning status."));
+
+        VBox panel = card();
+        panel.setSpacing(14);
+        ListView<StudentSkillDto> skills = new ListView<>();
+        skills.setId("student-skills");
+        skills.setPrefHeight(260);
+        ComboBox<SkillOption> catalog = new ComboBox<>();
+        catalog.setId("skill-catalog");
+        catalog.setPromptText("Select a skill");
+        catalog.setMaxWidth(Double.MAX_VALUE);
+        ComboBox<String> proficiency = new ComboBox<>();
+        proficiency.setId("skill-proficiency");
+        proficiency.getItems().setAll("BEGINNER", "INTERMEDIATE", "ADVANCED");
+        proficiency.setValue("BEGINNER");
+        ComboBox<String> status = new ComboBox<>();
+        status.setId("skill-status");
+        status.getItems().setAll("NOT_STARTED", "LEARNING", "COMPLETED");
+        status.setValue("NOT_STARTED");
+        Button save = primaryButton("Add / update skill");
+        save.setOnAction(event -> saveStudentSkill());
+        Button remove = textButton("Remove selected");
+        remove.setOnAction(event -> removeStudentSkill());
+        HBox controls = new HBox(12, catalog, proficiency, status, save, remove);
+        HBox.setHgrow(catalog, Priority.ALWAYS);
+        panel.getChildren().addAll(cardHeading("My skill portfolio", "Saved to your student profile"),
+                skills, controls);
+        nodes.add(panel);
         return nodes;
     }
 
@@ -800,7 +955,14 @@ public class RoadmapApplication extends Application {
             case "Advanced" -> "ADVANCED";
             default -> null;
         };
-        learningResourcesApi.getResources(subjectId, null, difficulty, query)
+        String type = switch (resourceType == null ? "All types" : resourceType.getValue()) {
+            case "Course" -> "COURSE";
+            case "Video" -> "VIDEO";
+            case "Documentation" -> "DOCUMENTATION";
+            case "Practice" -> "PRACTICE";
+            default -> null;
+        };
+        learningResourcesApi.getResources(subjectId, null, difficulty, query, type)
                 .whenComplete((resources, error) -> Platform.runLater(() -> {
                     if (!currentPage.equals("Resources")) {
                         return;
@@ -951,6 +1113,409 @@ public class RoadmapApplication extends Application {
                         loadDashboardData();
                     }
                 }));
+    }
+
+    private void loadProfileData() {
+        @SuppressWarnings("unchecked")
+        ComboBox<ReferenceOption> branch =
+                (ComboBox<ReferenceOption>) pageContent.lookup("#profile-branch");
+        @SuppressWarnings("unchecked")
+        ComboBox<ReferenceOption> semester =
+                (ComboBox<ReferenceOption>) pageContent.lookup("#profile-semester");
+        if (branch == null || semester == null) {
+            return;
+        }
+        referenceApi.getBranches().whenComplete((branches, error) ->
+                Platform.runLater(() -> {
+                    if (error == null) {
+                        branch.getItems().setAll(branches);
+                    } else {
+                        showNotice("Branches could not be loaded. " + errorMessage(error), true);
+                    }
+                }));
+        referenceApi.getSemesters().whenComplete((semesters, error) ->
+                Platform.runLater(() -> {
+                    if (error == null) {
+                        semester.getItems().setAll(semesters);
+                    } else {
+                        showNotice("Semesters could not be loaded. " + errorMessage(error), true);
+                    }
+                }));
+        profileApi.getProfile().whenComplete((profile, error) ->
+                Platform.runLater(() -> {
+                    if (error != null) {
+                        showNotice("Profile could not be loaded. " + errorMessage(error), true);
+                        return;
+                    }
+                    if (profile == null) {
+                        showNotice("Create your student profile to personalize learning.", false);
+                        return;
+                    }
+                    branch.getItems().stream()
+                            .filter(option -> option.id() == profile.branchId())
+                            .findFirst().ifPresent(branch::setValue);
+                    semester.getItems().stream()
+                            .filter(option -> option.id() == profile.semesterId())
+                            .findFirst().ifPresent(semester::setValue);
+                    TextField interests =
+                            (TextField) pageContent.lookup("#profile-interests");
+                    TextField existingSkills =
+                            (TextField) pageContent.lookup("#profile-skills");
+                    TextField careerGoal =
+                            (TextField) pageContent.lookup("#profile-career");
+                    TextField hours =
+                            (TextField) pageContent.lookup("#profile-hours");
+                    if (interests != null) interests.setText(profile.interests());
+                    if (existingSkills != null) existingSkills.setText(profile.existingSkills());
+                    if (careerGoal != null) careerGoal.setText(profile.careerGoal());
+                    if (hours != null) {
+                        hours.setText(profile.dailyStudyHours() == null
+                                ? "" : profile.dailyStudyHours().toPlainString());
+                    }
+                    showNotice("Existing profile loaded.", false);
+                }));
+    }
+
+    private void saveProfile() {
+        @SuppressWarnings("unchecked")
+        ComboBox<ReferenceOption> branch =
+                (ComboBox<ReferenceOption>) pageContent.lookup("#profile-branch");
+        @SuppressWarnings("unchecked")
+        ComboBox<ReferenceOption> semester =
+                (ComboBox<ReferenceOption>) pageContent.lookup("#profile-semester");
+        TextField interests = (TextField) pageContent.lookup("#profile-interests");
+        TextField existingSkills = (TextField) pageContent.lookup("#profile-skills");
+        TextField careerGoal = (TextField) pageContent.lookup("#profile-career");
+        TextField hours = (TextField) pageContent.lookup("#profile-hours");
+        if (branch == null || semester == null || branch.getValue() == null
+                || semester.getValue() == null) {
+            showNotice("Select a branch and semester.", true);
+            return;
+        }
+        try {
+            double dailyHours = Double.parseDouble(hours.getText().trim());
+            if (dailyHours <= 0 || dailyHours > 24) {
+                showNotice("Daily study hours must be greater than 0 and no more than 24.", true);
+                return;
+            }
+            Map<String, Object> request = new HashMap<>();
+            request.put("branchId", branch.getValue().id());
+            request.put("semesterId", semester.getValue().id());
+            request.put("interests", interests.getText());
+            request.put("existingSkills", existingSkills.getText());
+            request.put("careerGoal", careerGoal.getText());
+            request.put("dailyStudyHours", java.math.BigDecimal.valueOf(dailyHours));
+            profileApi.saveProfile(request).whenComplete((profile, error) ->
+                    Platform.runLater(() -> {
+                        if (error != null) {
+                            showNotice("Profile save failed. " + errorMessage(error), true);
+                        } else {
+                            showNotice("Profile saved successfully.", false);
+                        }
+                    }));
+        } catch (NumberFormatException exception) {
+            showNotice("Enter valid daily study hours.", true);
+        }
+    }
+
+    private void loadCareers() {
+        @SuppressWarnings("unchecked")
+        ListView<CareerDto> careers =
+                (ListView<CareerDto>) pageContent.lookup("#career-list");
+        if (careers == null) {
+            return;
+        }
+        careerApi.getCareers().whenComplete((items, error) -> Platform.runLater(() -> {
+            if (error != null) {
+                showNotice("Careers could not be loaded. " + errorMessage(error), true);
+                return;
+            }
+            careers.getItems().setAll(items);
+            careers.getSelectionModel().selectedItemProperty().addListener(
+                    (observable, oldValue, career) -> {
+                        if (career != null) {
+                            loadCareerDetails(career);
+                        }
+                    });
+            if (!items.isEmpty()) {
+                careers.getSelectionModel().selectFirst();
+            }
+        }));
+    }
+
+    private void loadCareerDetails(CareerDto career) {
+        TextArea description =
+                (TextArea) pageContent.lookup("#career-description");
+        @SuppressWarnings("unchecked")
+        ListView<String> skills =
+                (ListView<String>) pageContent.lookup("#career-skills");
+        if (description != null) {
+            description.setText(career.description());
+        }
+        if (skills == null) {
+            return;
+        }
+        careerApi.getRequiredSkills(career.careerId()).whenComplete((required, error) ->
+                Platform.runLater(() -> {
+                    if (error != null) {
+                        showNotice("Career skills could not be loaded. " + errorMessage(error), true);
+                    } else {
+                        skills.getItems().setAll(required.stream()
+                                .map(SkillOption::skillName).toList());
+                    }
+                }));
+    }
+
+    private void generateCareerRoadmap() {
+        @SuppressWarnings("unchecked")
+        ListView<CareerDto> careers =
+                (ListView<CareerDto>) pageContent.lookup("#career-list");
+        if (careers == null || careers.getSelectionModel().getSelectedItem() == null) {
+            showNotice("Select a career first.", true);
+            return;
+        }
+        CareerDto selected = careers.getSelectionModel().getSelectedItem();
+        roadmapApi.generate(selected.careerId()).whenComplete((roadmap, error) ->
+                Platform.runLater(() -> {
+                    if (error != null) {
+                        showNotice("Roadmap generation failed. " + errorMessage(error), true);
+                    } else {
+                        showNotice("Roadmap generated: " + roadmap.roadmapTitle(), false);
+                        showPage("My roadmap");
+                    }
+                }));
+    }
+
+    private void loadSkillsData() {
+        @SuppressWarnings("unchecked")
+        ComboBox<SkillOption> catalog =
+                (ComboBox<SkillOption>) pageContent.lookup("#skill-catalog");
+        if (catalog == null) {
+            return;
+        }
+        referenceApi.getSkills().whenComplete((skills, error) ->
+                Platform.runLater(() -> {
+                    if (error == null) {
+                        catalog.getItems().setAll(skills);
+                    } else {
+                        showNotice("Skill catalog could not be loaded. " + errorMessage(error), true);
+                    }
+                }));
+        loadStudentSkills();
+    }
+
+    private void loadStudentSkills() {
+        @SuppressWarnings("unchecked")
+        ListView<StudentSkillDto> skills =
+                (ListView<StudentSkillDto>) pageContent.lookup("#student-skills");
+        if (skills == null) {
+            return;
+        }
+        profileApi.getStudentSkills().whenComplete((items, error) ->
+                Platform.runLater(() -> {
+                    if (error != null) {
+                        showNotice("Student skills could not be loaded. " + errorMessage(error), true);
+                    } else {
+                        skills.getItems().setAll(items);
+                    }
+                }));
+    }
+
+    private void saveStudentSkill() {
+        @SuppressWarnings("unchecked")
+        ComboBox<SkillOption> catalog =
+                (ComboBox<SkillOption>) pageContent.lookup("#skill-catalog");
+        @SuppressWarnings("unchecked")
+        ComboBox<String> proficiency =
+                (ComboBox<String>) pageContent.lookup("#skill-proficiency");
+        @SuppressWarnings("unchecked")
+        ComboBox<String> status =
+                (ComboBox<String>) pageContent.lookup("#skill-status");
+        if (catalog == null || catalog.getValue() == null) {
+            showNotice("Select a skill first.", true);
+            return;
+        }
+        profileApi.addOrUpdateSkill(catalog.getValue().skillId(),
+                        proficiency.getValue(), status.getValue())
+                .whenComplete((ignored, error) -> Platform.runLater(() -> {
+                    if (error != null) {
+                        showNotice("Skill update failed. " + errorMessage(error), true);
+                    } else {
+                        showNotice("Skill saved.", false);
+                        loadStudentSkills();
+                    }
+                }));
+    }
+
+    private void removeStudentSkill() {
+        @SuppressWarnings("unchecked")
+        ListView<StudentSkillDto> skills =
+                (ListView<StudentSkillDto>) pageContent.lookup("#student-skills");
+        if (skills == null || skills.getSelectionModel().getSelectedItem() == null) {
+            showNotice("Select a skill to remove.", true);
+            return;
+        }
+        int skillId = skills.getSelectionModel().getSelectedItem().skillId();
+        profileApi.removeSkill(skillId).whenComplete((ignored, error) ->
+                Platform.runLater(() -> {
+                    if (error != null) {
+                        showNotice("Skill removal failed. " + errorMessage(error), true);
+                    } else {
+                        showNotice("Skill removed.", false);
+                        loadStudentSkills();
+                    }
+                }));
+    }
+
+    private void loadRoadmapItems() {
+        if (roadmapItemList == null) {
+            return;
+        }
+        roadmapItemList.getChildren().setAll(unavailableCard(
+                "Loading career roadmap items...", "GET /api/roadmaps/active"));
+        profileApi.getProfile().whenComplete((profile, profileError) ->
+                Platform.runLater(() -> {
+                    if (profileError != null) {
+                        roadmapItemList.getChildren().setAll(unavailableCard(
+                                "Profile required", errorMessage(profileError)));
+                        return;
+                    }
+                    if (profile == null) {
+                        roadmapItemList.getChildren().setAll(unavailableCard(
+                                "Complete your student profile",
+                                "A profile is required before configuring roadmap items."));
+                        return;
+                    }
+                    referenceApi.getSubjects(profile.branchId(), profile.semesterId())
+                            .whenComplete((subjects, subjectError) -> Platform.runLater(() -> {
+                                if (subjectError != null) {
+                                    roadmapItemList.getChildren().setAll(unavailableCard(
+                                            "Subjects could not be loaded", errorMessage(subjectError)));
+                                    return;
+                                }
+                                loadActiveRoadmapItems(subjects);
+                            }));
+                }));
+    }
+
+    private void loadActiveRoadmapItems(List<SubjectOption> subjects) {
+        roadmapApi.getActiveRoadmap().whenComplete((roadmap, roadmapError) ->
+                Platform.runLater(() -> {
+                    if (roadmapError != null) {
+                        roadmapItemList.getChildren().setAll(unavailableCard(
+                                "Active roadmap could not be loaded", errorMessage(roadmapError)));
+                        return;
+                    }
+                    if (roadmap == null) {
+                        roadmapItemList.getChildren().setAll(unavailableCard(
+                                "No active roadmap",
+                                "Explore careers and generate a roadmap first."));
+                        return;
+                    }
+                    roadmapApi.getItems(roadmap.roadmapId()).whenComplete((items, itemError) ->
+                            Platform.runLater(() -> {
+                                if (itemError != null) {
+                                    roadmapItemList.getChildren().setAll(unavailableCard(
+                                            "Roadmap items could not be loaded",
+                                            errorMessage(itemError)));
+                                    return;
+                                }
+                                renderRoadmapItems(items, subjects);
+                            }));
+                }));
+    }
+
+    private void renderRoadmapItems(List<RoadmapItemDto> items, List<SubjectOption> subjects) {
+        roadmapItemList.getChildren().clear();
+        if (items.isEmpty()) {
+            roadmapItemList.getChildren().add(unavailableCard(
+                    "No roadmap items",
+                    "This roadmap does not contain any scheduled skill items."));
+            if (scheduleGenerateButton != null) {
+                scheduleGenerateButton.setDisable(true);
+            }
+            return;
+        }
+        boolean allPendingConfigured = true;
+        for (RoadmapItemDto item : items) {
+            if ("PENDING".equalsIgnoreCase(item.status())
+                    && (item.subjectId() == null
+                            || item.estimatedMinutes() == null
+                            || item.estimatedMinutes() <= 0)) {
+                allPendingConfigured = false;
+            }
+            VBox card = card();
+            card.setSpacing(10);
+            Label title = new Label(item.sequenceOrder() + ". " + item.itemTitle());
+            title.getStyleClass().add("body-strong");
+            Label description = new Label(item.itemDescription() == null
+                    ? "" : item.itemDescription());
+            description.getStyleClass().add("body-muted");
+            description.setWrapText(true);
+            ComboBox<SubjectOption> subject = new ComboBox<>();
+            subject.getItems().setAll(subjects);
+            subject.setPromptText("Select a subject");
+            subject.setMaxWidth(Double.MAX_VALUE);
+            subjects.stream()
+                    .filter(option -> java.util.Objects.equals(option.subjectId(), item.subjectId()))
+                    .findFirst()
+                    .ifPresent(subject::setValue);
+            TextField minutes = new TextField(
+                    item.estimatedMinutes() == null ? "" : item.estimatedMinutes().toString());
+            minutes.setPromptText("Estimated study minutes");
+            ComboBox<String> status = new ComboBox<>();
+            status.getItems().setAll("PENDING", "IN_PROGRESS", "COMPLETED");
+            status.setValue(item.status());
+            status.setMaxWidth(Double.MAX_VALUE);
+            Button save = textButton("Save configuration");
+            save.setOnAction(event -> {
+                if (subject.getValue() == null) {
+                    showNotice("Select a subject for this roadmap item.", true);
+                    return;
+                }
+                try {
+                    int estimatedMinutes = Integer.parseInt(minutes.getText().trim());
+                    if (estimatedMinutes <= 0) {
+                        showNotice("Estimated minutes must be greater than zero.", true);
+                        return;
+                    }
+                    roadmapApi.configureItem(item.itemId(),
+                                    subject.getValue().subjectId(), estimatedMinutes)
+                            .whenComplete((ignored, error) -> Platform.runLater(() -> {
+                                if (error != null) {
+                                    showNotice("Roadmap item update failed. "
+                                            + errorMessage(error), true);
+                                } else {
+                                    showNotice("Roadmap item configuration saved.", false);
+                                    loadRoadmapItems();
+                                }
+                            }));
+                } catch (NumberFormatException exception) {
+                    showNotice("Enter estimated minutes as a whole number.", true);
+                }
+            });
+            status.setOnAction(event -> roadmapApi.updateItemStatus(
+                            item.itemId(), status.getValue())
+                    .whenComplete((ignored, error) -> Platform.runLater(() -> {
+                        if (error != null) {
+                            showNotice("Roadmap status update failed. "
+                                    + errorMessage(error), true);
+                        } else {
+                            showNotice("Roadmap status updated.", false);
+                            loadRoadmapItems();
+                        }
+                    })));
+            card.getChildren().addAll(title, description, subject, minutes, save, status);
+            roadmapItemList.getChildren().add(card);
+        }
+        if (scheduleGenerateButton != null) {
+            scheduleGenerateButton.setDisable(!allPendingConfigured);
+            if (!allPendingConfigured) {
+                showNotice("Configure a subject and duration for every pending roadmap item.", true);
+            } else {
+                showNotice("Roadmap items are ready for schedule generation.", false);
+            }
+        }
     }
 
     private void populateTasks(VBox container, List<StudyTaskDto> tasks, boolean allowUpdates) {

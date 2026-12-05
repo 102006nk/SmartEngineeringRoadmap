@@ -1,6 +1,7 @@
-package com.roadmap.api;
+package com.smartengineering.roadmap.api;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 
@@ -12,32 +13,28 @@ public class ReferenceApiClient {
 
     private final BackendHttpClient httpClient;
 
-    public ReferenceApiClient() {
-        this(new BackendHttpClient());
-    }
-
     public ReferenceApiClient(BackendHttpClient httpClient) {
         this.httpClient = httpClient;
     }
 
-    public List<ReferenceOption> getBranches() {
+    public CompletableFuture<List<ReferenceOption>> getBranches() {
         return httpClient.get("/api/reference/branches", OPTIONS);
     }
 
-    public List<ReferenceOption> getSemesters() {
+    public CompletableFuture<List<ReferenceOption>> getSemesters() {
         return httpClient.get("/api/reference/semesters", OPTIONS);
     }
 
-    public List<SubjectOption> getSubjects(int branchId, int semesterId) {
+    public CompletableFuture<List<SubjectOption>> getSubjects(int branchId, int semesterId) {
         return httpClient.get("/api/reference/subjects?branchId=" + branchId
                 + "&semesterId=" + semesterId, SUBJECTS);
     }
 
-    public List<SkillOption> getSkills() {
+    public CompletableFuture<List<SkillOption>> getSkills() {
         return httpClient.get("/api/reference/skills", SKILLS);
     }
 
-    public List<String> getResourceTypes() {
+    public CompletableFuture<List<String>> getResourceTypes() {
         return httpClient.get("/api/reference/resource-types", RESOURCE_TYPES);
     }
 }

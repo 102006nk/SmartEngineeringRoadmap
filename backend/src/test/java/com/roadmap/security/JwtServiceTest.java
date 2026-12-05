@@ -15,6 +15,14 @@ class JwtServiceTest {
                     "0123456789abcdef0123456789abcdef".getBytes());
 
     @Test
+    void startsWithAnEphemeralSecretWhenJwtSecretIsUnset() {
+        JwtService jwtService = new JwtService("", 60_000);
+        String token = jwtService.issueToken(29, "student@example.test", "STUDENT");
+
+        assertEquals(29, jwtService.parseToken(token).userId());
+    }
+
+    @Test
     void validatesSignatureAndExtractsTheActualUserId() {
         JwtService jwtService = new JwtService(SECRET, 60_000);
         String token = jwtService.issueToken(29, "student@example.test", "STUDENT");

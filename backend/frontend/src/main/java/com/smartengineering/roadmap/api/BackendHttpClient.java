@@ -28,7 +28,7 @@ public final class BackendHttpClient {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = new ObjectMapper().findAndRegisterModules();
     }
 
     public static BackendHttpClient fromEnvironment() {
@@ -57,6 +57,23 @@ public final class BackendHttpClient {
     public java.util.concurrent.CompletableFuture<Void> put(String path) {
         return request(build(path).PUT(HttpRequest.BodyPublishers.noBody()).build())
                 .thenApply(ignored -> null);
+    }
+
+    public <T> java.util.concurrent.CompletableFuture<T> putJson(
+            String path, Object body, Class<T> responseType) {
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(body);
+        } catch (JsonProcessingException exception) {
+            throw new BackendApiException("Could not encode the backend request", exception);
+        }
+        return request(build(path)
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(json))
+                .build())
+                .thenApply(responseBody -> responseBody == null || responseBody.isBlank()
+                        ? null
+                        : read(responseBody, responseType));
     }
 
     public java.util.concurrent.CompletableFuture<Void> delete(String path) {

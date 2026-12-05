@@ -2,31 +2,26 @@ package com.roadmap.controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
-
-import com.roadmap.integration.StudentProfile;
-import com.roadmap.integration.StudentProfileService;
 import com.roadmap.model.StudyTask;
+import com.roadmap.security.AuthenticatedUserIdProvider;
 import com.roadmap.service.StudySchedulerService;
 
 @RestController
 @RequestMapping("/api/tasks")
 public class TaskController {
     private final StudySchedulerService studySchedulerService;
-    private final ObjectProvider<StudentProfileService> studentProfileServiceProvider;
+    private final AuthenticatedUserIdProvider userIdProvider;
 
     public TaskController(StudySchedulerService studySchedulerService,
-                          ObjectProvider<StudentProfileService> studentProfileServiceProvider) {
+                          AuthenticatedUserIdProvider userIdProvider) {
         this.studySchedulerService = studySchedulerService;
-        this.studentProfileServiceProvider = studentProfileServiceProvider;
+        this.userIdProvider = userIdProvider;
     }
 
     @GetMapping
@@ -50,15 +45,6 @@ public class TaskController {
     }
 
     private int currentUserId() {
-        StudentProfileService profileService = studentProfileServiceProvider.getIfAvailable();
-        if (profileService == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Student profile integration is not configured");
-        }
-        StudentProfile profile = profileService.getStudentProfile();
-        if (profile == null || profile.userId() <= 0) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated student profile");
-        }
-        return profile.userId();
+        return userIdProvider.getAuthenticatedUserId();
     }
 }

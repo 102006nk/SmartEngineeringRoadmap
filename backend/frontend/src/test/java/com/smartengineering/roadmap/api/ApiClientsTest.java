@@ -39,6 +39,37 @@ class ApiClientsTest {
             {"token":"test-jwt","userId":42,"name":"Test Student",
              "email":"student@example.test","role":"STUDENT"}
             """;
+    private static final String PROFILE = """
+            {"profileId":3,"userId":42,"branchId":1,"semesterId":5,
+             "interests":"AI","existingSkills":"Java","careerGoal":"Software Engineer",
+             "dailyStudyHours":2.50}
+            """;
+    private static final String CAREERS = """
+            [{"careerId":1,"careerName":"Software Engineer",
+              "description":"Build reliable software systems"}]
+            """;
+    private static final String SKILLS = """
+            [{"skillId":80,"skillName":"Data Structures and Algorithms",
+              "skillCategory":"Technical","description":"Core problem-solving skills"}]
+            """;
+    private static final String STUDENT_SKILLS = """
+            [{"skillId":80,"skillName":"Data Structures and Algorithms",
+              "skillCategory":"Technical","proficiency":"INTERMEDIATE",
+              "learningStatus":"LEARNING"}]
+            """;
+    private static final String ROADMAP = """
+            {"roadmapId":4,"userId":42,"roadmapTitle":"Software Engineer Learning Roadmap",
+             "careerPath":"Software Engineer","description":"Personalized roadmap",
+             "startDate":"2026-12-05","targetDate":"2027-06-05","status":"ACTIVE"}
+            """;
+    private static final String ROADMAP_ITEMS = """
+            [{"itemId":21,"roadmapId":4,"skillId":80,
+              "skillName":"Data Structures and Algorithms",
+              "itemTitle":"Learn Data Structures and Algorithms",
+              "itemDescription":"Develop the skill","sequenceOrder":1,"status":"PENDING",
+              "targetDate":"2026-12-15","subjectId":1,
+              "subjectName":"Data Structures","estimatedMinutes":45}]
+            """;
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<String> authorizationHeaders = new CopyOnWriteArrayList<>();
@@ -58,6 +89,32 @@ class ApiClientsTest {
             int status = 200;
             if (path.equals("/api/auth/login")) {
                 body = AUTH_RESPONSE;
+            } else if (path.equals("/api/profile")) {
+                body = PROFILE;
+            } else if (path.equals("/api/reference/branches")) {
+                body = "[{\"id\":1,\"name\":\"Computer Engineering\"}]";
+            } else if (path.equals("/api/reference/semesters")) {
+                body = "[{\"id\":5,\"name\":\"Semester 5\"}]";
+            } else if (path.equals("/api/reference/skills")) {
+                body = SKILLS;
+            } else if (path.equals("/api/student-skills")) {
+                body = STUDENT_SKILLS;
+            } else if (path.equals("/api/careers")) {
+                body = CAREERS;
+            } else if (path.equals("/api/careers/1/skills")) {
+                body = SKILLS;
+            } else if (path.equals("/api/roadmaps/active")) {
+                body = ROADMAP;
+            } else if (path.equals("/api/roadmaps/4/items")) {
+                body = ROADMAP_ITEMS;
+            } else if (path.equals("/api/roadmaps")) {
+                body = ROADMAP;
+            } else if (path.startsWith("/api/student-skills/")
+                    || path.startsWith("/api/roadmap-items/")
+                    || path.equals("/api/profile")) {
+                status = path.startsWith("/api/student-skills/") && method.equals("GET")
+                        ? 200 : 204;
+                body = "";
             } else if (path.startsWith("/api/resources")) {
                 body = RESOURCES;
             } else if (path.equals("/api/resource-progress") || path.endsWith("/bookmarks")) {
@@ -159,5 +216,45 @@ class ApiClientsTest {
         httpClient.setBearerToken(response.token());
         assertEquals(31, tasksApi.getTasks().join().get(0).taskId());
         assertTrue(authorizationHeaders.contains("Bearer test-jwt"));
+    }
+
+    @Test
+    void profileCareerRoadmapAndSkillClientsUseCanonicalRoutes() {
+        httpClient.setBearerToken("test-jwt");
+        StudentProfileApiClient profile = new StudentProfileApiClient(httpClient);
+        ReferenceApiClient reference = new ReferenceApiClient(httpClient);
+        CareerApiClient careers = new CareerApiClient(httpClient);
+        RoadmapApiClient roadmaps = new RoadmapApiClient(httpClient);
+
+        assertEquals(42, profile.getProfile().join().userId());
+        assertEquals(1, reference.getBranches().join().get(0).id());
+        assertEquals(5, reference.getSemesters().join().get(0).id());
+        assertEquals("Data Structures and Algorithms",
+                reference.getSkills().join().get(0).skillName());
+        assertEquals(80, profile.getStudentSkills().join().get(0).skillId());
+        profile.addOrUpdateSkill(80, "ADVANCED", "COMPLETED").join();
+        profile.removeSkill(80).join();
+        assertEquals("Software Engineer", careers.getCareers().join().get(0).careerName());
+        assertEquals(80, careers.getRequiredSkills(1).join().get(0).skillId());
+        assertEquals(4, roadmaps.generate(1).join().roadmapId());
+        assertEquals(4, roadmaps.getActiveRoadmap().join().roadmapId());
+        assertEquals(21, roadmaps.getItems(4).join().get(0).itemId());
+        roadmaps.configureItem(21, 1, 45).join();
+        roadmaps.updateItemStatus(21, "COMPLETED").join();
+
+        assertTrue(requests.contains("GET /api/profile"));
+        assertTrue(requests.contains("GET /api/reference/branches"));
+        assertTrue(requests.contains("GET /api/reference/semesters"));
+        assertTrue(requests.contains("GET /api/reference/skills"));
+        assertTrue(requests.contains("GET /api/student-skills"));
+        assertTrue(requests.contains("PUT /api/student-skills/80"));
+        assertTrue(requests.contains("DELETE /api/student-skills/80"));
+        assertTrue(requests.contains("GET /api/careers"));
+        assertTrue(requests.contains("GET /api/careers/1/skills"));
+        assertTrue(requests.contains("POST /api/roadmaps"));
+        assertTrue(requests.contains("GET /api/roadmaps/active"));
+        assertTrue(requests.contains("GET /api/roadmaps/4/items"));
+        assertTrue(requests.contains("PUT /api/roadmap-items/21/configuration"));
+        assertTrue(requests.contains("PUT /api/roadmap-items/21/status?status=COMPLETED"));
     }
 }

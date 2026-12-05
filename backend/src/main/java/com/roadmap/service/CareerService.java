@@ -33,6 +33,10 @@ public class CareerService {
                 List.of("Java", "OOP", "SQL",
                         "Data Structures")),
 
+        Map.entry("software developer",
+                List.of("Java", "Python", "SQL",
+                        "Data Structures", "Git")),
+
         Map.entry("data analyst",
                 List.of("Python", "SQL", "Statistics",
                         "Data Visualization")),
@@ -103,7 +107,7 @@ public class CareerService {
                         "SolidWorks", "Mechanical Design")),
 
         Map.entry("electronics design engineer",
-                List.of("Electronics", "Circuit Design",
+                List.of("Embedded C", "C++", "MATLAB",
                         "PCB Design")),
 
         Map.entry("cad engineer",
@@ -115,16 +119,16 @@ public class CareerService {
                         "Civil Engineering")),
 
         Map.entry("electrical design engineer",
-                List.of("Electrical Engineering",
-                        "Circuit Design", "Electrical Design")),
+                List.of("Embedded C", "MATLAB", "PLC",
+                        "Problem Solving")),
 
         Map.entry("robotics engineer",
                 List.of("Robotics", "Python",
                         "C++", "Control Systems")),
 
         Map.entry("vlsi design engineer",
-                List.of("VLSI", "Verilog",
-                        "Digital Electronics"))
+                List.of("Embedded C", "C++", "PCB Design",
+                        "MATLAB"))
     );
 
     public List<Skill> getRequiredSkillsForCareer(
@@ -177,6 +181,81 @@ public class CareerService {
                 .map(CareerService::canonicalSkillName)
                 .distinct()
                 .toList();
+    }
+
+    public static List<String> getFallbackRequiredSkillNamesForCareer(String careerName) {
+        String career = normalize(careerName);
+        if (career.isEmpty()) {
+            return List.of();
+        }
+        if (containsAny(career, "machine learning", "ai", "artificial intelligence",
+                "computer vision", "nlp", "data scientist", "mlops")) {
+            return List.of("Python", "Machine Learning", "Deep Learning",
+                    "Data Structures and Algorithms", "Problem Solving");
+        }
+        if (containsAny(career, "cyber", "cybersecurity", "security", "penetration",
+                "network", "cloud", "devops", "site reliability",
+                "systems administrator", "it infrastructure", "it support")) {
+            return List.of("Computer Networks", "Linux", "Python", "Git",
+                    "Problem Solving");
+        }
+        if (containsAny(career, "data", "database", "business intelligence",
+                "business analyst", "analyst", "management consultant")) {
+            return List.of("Python", "SQL", "DBMS", "Data Visualization",
+                    "Excel", "Problem Solving");
+        }
+        if (containsAny(career, "software", "developer", "programmer", "web",
+                "application", "platform", "blockchain", "game")) {
+            return List.of("Java", "Python", "Data Structures and Algorithms",
+                    "SQL", "Git", "Problem Solving");
+        }
+        if (containsAny(career, "mechanical", "manufacturing", "automotive",
+                "vehicle", "thermal", "hvac", "machin", "tooling")) {
+            return List.of("CAD", "SolidWorks", "MATLAB",
+                    "Problem Solving", "Project Management");
+        }
+        if (containsAny(career, "civil", "structural", "construction", "geotechnical",
+                "highway", "transportation", "railway", "bridge", "building")) {
+            return List.of("AutoCAD", "Structural Analysis",
+                    "Project Management", "Problem Solving");
+        }
+        if (containsAny(career, "electrical", "electronics", "power", "embedded",
+                "robot", "control", "instrumentation", "firmware", "vlsi", "chip",
+                "semiconductor", "telecom", "signal", "hardware", "automation")) {
+            return List.of("Embedded C", "C++", "MATLAB", "PCB Design",
+                    "PLC", "Problem Solving");
+        }
+        if (containsAny(career, "aero", "aircraft", "aviation", "space", "satellite",
+                "marine", "naval", "drone", "uav", "propulsion")) {
+            return List.of("MATLAB", "C++", "Problem Solving",
+                    "Project Management");
+        }
+        if (containsAny(career, "chemical", "process", "energy", "environment",
+                "biomedical", "biotech", "bioinformatics", "pharmaceutical",
+                "material", "sustainability", "agricultural", "food", "water")) {
+            return List.of("MATLAB", "Python", "Problem Solving",
+                    "Project Management", "Data Visualization");
+        }
+        if (containsAny(career, "manager", "management", "consultant", "sales",
+                "product", "owner", "entrepreneur", "program manager")) {
+            return List.of("Excel", "SQL", "Data Visualization",
+                    "Communication", "Project Management");
+        }
+        if (containsAny(career, "research", "scientist", "academic", "professor",
+                "lecturer", "laboratory")) {
+            return List.of("Python", "MATLAB", "Problem Solving", "Communication");
+        }
+        return List.of("Problem Solving", "Communication", "Project Management");
+    }
+
+    private static boolean containsAny(String value, String... fragments) {
+        String paddedValue = " " + value + " ";
+        for (String fragment : fragments) {
+            if (paddedValue.contains(" " + normalize(fragment) + " ")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String canonicalSkillName(String skillName) {

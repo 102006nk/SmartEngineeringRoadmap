@@ -44,23 +44,7 @@ public class CareerRoadmapApiService {
 
     public List<SkillOption> getRequiredSkills(int careerId) {
         CareerDto career = getCareer(careerId);
-        List<String> names = CareerService.getRequiredSkillNamesForCareer(career.careerName());
-        if (names.isEmpty()) {
-            return List.of();
-        }
-        String placeholders = String.join(",", java.util.Collections.nCopies(names.size(), "?"));
-        return jdbcTemplate.query("""
-                SELECT skill_id, skill_name, skill_category, description
-                FROM skills
-                WHERE LOWER(skill_name) IN (%s)
-                ORDER BY skill_name, skill_id
-                """.formatted(placeholders),
-                (rs, rowNum) -> new SkillOption(
-                        rs.getInt("skill_id"),
-                        rs.getString("skill_name"),
-                        rs.getString("skill_category"),
-                        rs.getString("description")),
-                names.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toArray());
+        return resolveRequiredSkills(career).skills();
     }
 
     @Transactional
@@ -74,7 +58,8 @@ public class CareerRoadmapApiService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Complete your student profile before generating a roadmap");
         }
-        List<SkillOption> skills = new java.util.ArrayList<>(getRequiredSkills(careerId));
+        CareerSkillSelection selection = resolveRequiredSkills(career);
+        List<SkillOption> skills = new java.util.ArrayList<>(selection.skills());
         List<Integer> completedSkillIds = jdbcTemplate.query("""
                 SELECT skill_id
                 FROM student_skills
@@ -91,7 +76,7 @@ public class CareerRoadmapApiService {
                 "UPDATE roadmaps SET status = 'PAUSED' WHERE user_id = ? AND status = 'ACTIVE'",
                 userId);
         LocalDate startDate = LocalDate.now();
-        int roadmapId = insertRoadmap(userId, career, startDate);
+        int roadmapId = insertRoadmap(userId, career, startDate, selection.usedFallback());
         int intervalDays = targetIntervalDays(userId);
         int sequence = 1;
         for (SkillOption skill : skills) {
@@ -101,8 +86,8 @@ public class CareerRoadmapApiService {
             jdbcTemplate.update("""
                     INSERT INTO roadmap_items
                         (roadmap_id, skill_id, item_title, item_description,
-                         sequence_order, status, target_date, subject_id, estimated_minutes)
-                    VALUES (?, ?, ?, ?, ?, 'PENDING', ?, NULL, NULL)
+                         sequence_order, status, target_date)
+                    VALUES (?, ?, ?, ?, ?, 'PENDING', ?)
                     """,
                     roadmapId,
                     skill.skillId(),
@@ -211,8 +196,15 @@ public class CareerRoadmapApiService {
                 """, normalizedStatus, itemId, userId) == 1;
     }
 
-    private int insertRoadmap(int userId, CareerDto career, LocalDate startDate) {
+    private int insertRoadmap(
+            int userId, CareerDto career, LocalDate startDate, boolean usedFallback) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
+        String description = usedFallback
+                ? "Starter roadmap for " + career.careerName()
+                        + ". Career-specific skill mappings are unavailable, so it uses related "
+                        + "foundational skills from the current catalog."
+                : "Personalized roadmap for " + career.careerName()
+                        + " based on the career's required skills.";
         jdbcTemplate.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO roadmaps
@@ -223,8 +215,7 @@ public class CareerRoadmapApiService {
             statement.setInt(1, userId);
             statement.setString(2, career.careerName() + " Learning Roadmap");
             statement.setString(3, career.careerName());
-            statement.setString(4, "Personalized roadmap for " + career.careerName()
-                    + " based on the career's required skills.");
+            statement.setString(4, description);
             statement.setDate(5, Date.valueOf(startDate));
             statement.setDate(6, Date.valueOf(startDate.plusMonths(6)));
             return statement;
@@ -234,6 +225,36 @@ public class CareerRoadmapApiService {
             throw new IllegalStateException("Database did not return the generated roadmap_id");
         }
         return key.intValue();
+    }
+
+    private CareerSkillSelection resolveRequiredSkills(CareerDto career) {
+        List<SkillOption> mapped = findCatalogSkills(
+                CareerService.getRequiredSkillNamesForCareer(career.careerName()));
+        if (!mapped.isEmpty()) {
+            return new CareerSkillSelection(mapped, false);
+        }
+        List<SkillOption> fallback = findCatalogSkills(
+                CareerService.getFallbackRequiredSkillNamesForCareer(career.careerName()));
+        return new CareerSkillSelection(fallback, true);
+    }
+
+    private List<SkillOption> findCatalogSkills(List<String> names) {
+        if (names.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(names.size(), "?"));
+        return jdbcTemplate.query("""
+                SELECT skill_id, skill_name, skill_category, description
+                FROM skills
+                WHERE LOWER(skill_name) IN (%s)
+                ORDER BY skill_name, skill_id
+                """.formatted(placeholders),
+                (rs, rowNum) -> new SkillOption(
+                        rs.getInt("skill_id"),
+                        rs.getString("skill_name"),
+                        rs.getString("skill_category"),
+                        rs.getString("description")),
+                names.stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).toArray());
     }
 
     private int targetIntervalDays(int userId) {
@@ -305,5 +326,8 @@ public class CareerRoadmapApiService {
                 startDate == null ? null : startDate.toLocalDate(),
                 targetDate == null ? null : targetDate.toLocalDate(),
                 rs.getString("status"));
+    }
+
+    private record CareerSkillSelection(List<SkillOption> skills, boolean usedFallback) {
     }
 }

@@ -1,15 +1,12 @@
 # Backend
 
-The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production
-schema initialization and migrations are deliberately not automatic. Before
-using roadmap scheduling or resource skill filters against an existing
-`smart_engineering_roadmap` database:
-
-1. Back up the database.
-2. Apply [`V2__roadmap_scheduling_metadata.sql`](../database/migrations/V2__roadmap_scheduling_metadata.sql)
-   once to that database. It adds nullable roadmap subject/duration fields and
-   a nullable resource skill mapping; it does not delete or rewrite existing
-   rows.
+The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production schema initialization and migrations are deliberately not automatic.
+Fresh databases loaded from [`database.sql`](../database/database.sql) include
+the nullable roadmap subject/duration and resource-skill columns. For a database
+created from the older dump, back it up and apply
+[`V2__roadmap_scheduling_metadata.sql`](../database/migrations/V2__roadmap_scheduling_metadata.sql)
+once. Do not apply V2 to a database already created from the updated dump. The
+migration is additive and leaves existing rows unchanged.
 
 Set the database and JWT environment variables before starting the API:
 

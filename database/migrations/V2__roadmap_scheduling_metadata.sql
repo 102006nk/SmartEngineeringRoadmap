@@ -1,4 +1,5 @@
--- Apply once to an existing smart_engineering_roadmap database after taking a backup.
+-- Apply once to a legacy smart_engineering_roadmap database after taking a backup.
+-- Fresh databases created from database/database.sql already include these fields.
 -- All added fields are nullable so existing rows remain valid and unchanged.
 
 ALTER TABLE roadmap_items

@@ -419,6 +419,23 @@ LOCK TABLES `users` WRITE;
 INSERT INTO `users` VALUES (1,'Meenakshi','meenakshi123@gmail.com','$2a$12$MQ4KhbQWvAlDTTaSRa2t.OEZ//Zujx6Wy/6MyB.F7hHt3cgyHYXMa','STUDENT','2026-11-28 15:52:01'),(2,'user1','user1@gmail.com','$2a$12$FfFf2EkAaOut51eOHMPx6.H8xky124wM9H4CXWFPgTMk0m8iLBk9a','STUDENT','2026-11-28 15:53:12');
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
 UNLOCK TABLES;
+
+-- Nullable scheduling/resource links preserve the existing seeded rows.
+ALTER TABLE `roadmap_items`
+  ADD COLUMN `subject_id` int DEFAULT NULL,
+  ADD COLUMN `estimated_minutes` int DEFAULT NULL,
+  ADD KEY `idx_roadmap_items_subject_id` (`subject_id`),
+  ADD CONSTRAINT `fk_roadmap_items_subject`
+    FOREIGN KEY (`subject_id`) REFERENCES `branch_semester_subjects` (`subject_id`),
+  ADD CONSTRAINT `chk_roadmap_items_estimated_minutes`
+    CHECK (`estimated_minutes` IS NULL OR `estimated_minutes` > 0);
+
+ALTER TABLE `learning_resources`
+  ADD COLUMN `skill_id` int DEFAULT NULL,
+  ADD KEY `idx_learning_resources_skill_id` (`skill_id`),
+  ADD CONSTRAINT `fk_learning_resources_skill`
+    FOREIGN KEY (`skill_id`) REFERENCES `skills` (`skill_id`);
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

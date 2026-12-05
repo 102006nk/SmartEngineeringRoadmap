@@ -1,3 +1,7 @@
 package com.roadmap.integration;
 
-public record StudentProfile(int userId, Integer branchId, Integer semesterId, int dailyStudyHours) {}
+import java.math.BigDecimal;
+
+public record StudentProfile(
+        int userId, Integer branchId, Integer semesterId, BigDecimal dailyStudyHours) {
+}

@@ -31,6 +31,11 @@ class StudySchedulingIntegrationTest {
     @BeforeEach
     void removeGeneratedTasks() {
         jdbcTemplate.update("DELETE FROM study_tasks WHERE user_id = 42");
+        jdbcTemplate.update("""
+                UPDATE student_profiles
+                SET branch_id = 1, semester_id = 5, daily_study_hours = 2.50
+                WHERE user_id = 42
+                """);
     }
 
     @Test
@@ -41,6 +46,35 @@ class StudySchedulingIntegrationTest {
         assertEquals(409, exception.getStatusCode().value());
         List<StudyTask> tasks = studySchedulerService.getTasksByUserId(42);
         assertEquals(0, tasks.size());
+    }
+
+    @Test
+    void reportsWhenTheProfileHasNoCatalogSubjects() {
+        jdbcTemplate.update("UPDATE student_profiles SET branch_id = 2 WHERE user_id = 42");
+
+        ResponseStatusException exception =
+                assertThrows(ResponseStatusException.class, studySchedulerService::generateSchedule);
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals("No subjects are configured for your profile branch and semester. "
+                        + "Add subjects to branch_semester_subjects before scheduling.",
+                exception.getReason());
+        assertEquals(0, studySchedulerService.getTasksByUserId(42).size());
+    }
+
+    @Test
+    void reportsNullDailyStudyHoursWithoutThrowingAnUnexpectedError() {
+        jdbcTemplate.update("""
+                UPDATE student_profiles SET daily_study_hours = NULL WHERE user_id = 42
+                """);
+
+        ResponseStatusException exception =
+                assertThrows(ResponseStatusException.class, studySchedulerService::generateSchedule);
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals("Student daily study hours must be greater than 0 and no more than 24",
+                exception.getReason());
+        assertEquals(0, studySchedulerService.getTasksByUserId(42).size());
     }
 
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)

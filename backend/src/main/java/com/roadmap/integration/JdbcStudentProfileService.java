@@ -39,7 +39,7 @@ public class JdbcStudentProfileService implements StudentProfileService {
                 rs.getInt("user_id"),
                 rs.getObject("branch_id", Integer.class),
                 rs.getObject("semester_id", Integer.class),
-                rs.getBigDecimal("daily_study_hours").intValue()), userId);
+                rs.getBigDecimal("daily_study_hours")), userId);
         return profiles.isEmpty() ? null : profiles.get(0);
     }
 

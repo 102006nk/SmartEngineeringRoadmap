@@ -3,6 +3,7 @@ package com.roadmap.integration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -58,7 +59,7 @@ class JdbcRoadmapServiceTest {
         StudentProfileService profileService = new StudentProfileService() {
             @Override
             public StudentProfile getStudentProfile() {
-                return new StudentProfile(42, 1, 5, 2);
+                return new StudentProfile(42, 1, 5, BigDecimal.valueOf(2));
             }
 
             @Override

@@ -1,15 +1,21 @@
 INSERT INTO branches (branch_id, branch_name) VALUES (1, 'Computer Engineering');
+INSERT INTO branches (branch_id, branch_name) VALUES (2, 'Branch Without Subjects');
 INSERT INTO semesters (semester_id, semester_number) VALUES (5, 5);
 INSERT INTO branch_semester_subjects
     (subject_id, branch_id, semester_id, subject_code, subject_name, credits, description)
 VALUES (1, 1, 5, 'CS501', 'Data Structures', 4.0, 'Algorithms and data structures.');
 
 INSERT INTO careers (career_id, career_name, description)
-VALUES (1, 'Software Engineer', 'Build and maintain software systems.');
+VALUES (1, 'Software Engineer', 'Build and maintain software systems.'),
+       (2, 'Software Developer', 'Build and maintain software applications.'),
+       (3, 'VLSI Design Engineer', 'Design integrated circuits.'),
+       (4, 'Penetration Tester', 'Assess application and network security.');
 INSERT INTO skills (skill_id, skill_name, skill_category, description)
 VALUES (1, 'Java', 'Programming', 'Java programming.'),
        (2, 'SQL', 'Database', 'Relational database queries.'),
-       (10, 'Data Structures and Algorithms', 'Computer Science', 'Core algorithms.');
+       (10, 'Data Structures and Algorithms', 'Computer Science', 'Core algorithms.'),
+       (13, 'Computer Networks', 'Computer Science', 'Network fundamentals.'),
+       (22, 'Embedded C', 'Embedded Systems', 'Embedded programming.');
 
 INSERT INTO users (user_id, name, email, password_hash, role)
 VALUES (42, 'Test Student', 'student42@example.test', '$2a$12$test-hash', 'STUDENT');

@@ -55,7 +55,8 @@ class JdbcStudentProfileServiceTest {
                 new TestAuthenticatedStudentIdProvider());
         JdbcStudentProfileService service = service();
 
-        assertEquals(new StudentProfile(42, 1, 5, 2), service.getStudentProfile());
+        assertEquals(new StudentProfile(42, 1, 5, new BigDecimal("2.50")),
+                service.getStudentProfile());
         assertEquals(new BigDecimal("2.50"), service.getDailyStudyHours());
     }
 

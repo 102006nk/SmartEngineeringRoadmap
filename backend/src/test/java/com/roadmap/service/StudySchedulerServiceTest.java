@@ -145,7 +145,7 @@ class StudySchedulerServiceTest {
     void reportsMissingRoadmapIntegration() {
         when(studentProfileServiceProvider.getIfAvailable()).thenReturn(studentProfileService);
         when(studentProfileService.getStudentProfile())
-.thenReturn(new StudentProfile(12, 3, 2, 4));
+                .thenReturn(new StudentProfile(12, 3, 2, BigDecimal.valueOf(4)));
         when(studentProfileService.getDailyStudyHours()).thenReturn(BigDecimal.ONE);
         when(roadmapServiceProvider.getIfAvailable()).thenReturn(null);
 
@@ -161,7 +161,7 @@ class StudySchedulerServiceTest {
                 List.of(new RoadmapItem("Algorithms", "Study algorithms", null, 45, "HIGH"));
         when(studentProfileServiceProvider.getIfAvailable()).thenReturn(studentProfileService);
         when(studentProfileService.getStudentProfile())
-                .thenReturn(new StudentProfile(12, 3, 2, 4));
+                .thenReturn(new StudentProfile(12, 3, 2, BigDecimal.valueOf(4)));
         when(studentProfileService.getDailyStudyHours()).thenReturn(BigDecimal.ONE);
         when(roadmapServiceProvider.getIfAvailable()).thenReturn(roadmapService);
         when(roadmapService.getActiveRoadmap()).thenReturn(41);
@@ -182,7 +182,7 @@ class StudySchedulerServiceTest {
                                        boolean duplicate) {
         when(studentProfileServiceProvider.getIfAvailable()).thenReturn(studentProfileService);
         when(studentProfileService.getStudentProfile())
-        .thenReturn(new StudentProfile(12, 3, 2, 4));
+                .thenReturn(new StudentProfile(12, 3, 2, BigDecimal.valueOf(4)));
         when(studentProfileService.getDailyStudyHours()).thenReturn(BigDecimal.ONE);
         when(roadmapServiceProvider.getIfAvailable()).thenReturn(roadmapService);
         when(roadmapService.getActiveRoadmap()).thenReturn(41);

@@ -34,7 +34,7 @@ class TaskControllerTest {
         taskController = new TaskController(studySchedulerService, studentProfileServiceProvider);
         when(studentProfileServiceProvider.getIfAvailable()).thenReturn(studentProfileService);
         when(studentProfileService.getStudentProfile())
-        .thenReturn(new StudentProfile(12, 3, 2, 4));
+                .thenReturn(new StudentProfile(12, 3, 2, BigDecimal.valueOf(4)));
     }
 
     @Test

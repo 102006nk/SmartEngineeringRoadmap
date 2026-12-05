@@ -12,6 +12,9 @@ import com.roadmap.ui.MainApp;
 import com.roadmap.ui.resources.ResourcesView;
 import com.roadmap.ui.schedule.StudyScheduleView;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -30,6 +33,10 @@ public class RoadmapView {
     private final VBox root = new VBox(18);
     private final VBox itemContainer = new VBox(15);
     private final Label message = new Label();
+    private final Set<Integer> pendingItemIds = new HashSet<>();
+    private final Set<Integer> configuredItemIds = new HashSet<>();
+    private Button generateScheduleButton;
+    private boolean subjectsAvailable;
 
     public RoadmapView(RoadmapDto roadmap) {
         this.roadmap = roadmap;
@@ -50,9 +57,10 @@ public class RoadmapView {
         Label subtitle = new Label(roadmap.description());
         MainApp.styleLabel(subtitle);
 
-        Button generateSchedule = new Button("Generate Study Schedule");
-        MainApp.styleButton(generateSchedule, true);
-        generateSchedule.setOnAction(event -> {
+        generateScheduleButton = new Button("Generate Study Schedule");
+        MainApp.styleButton(generateScheduleButton, true);
+        generateScheduleButton.setDisable(true);
+        generateScheduleButton.setOnAction(event -> {
             try {
                 int created = studyScheduleApiClient.generate();
                 message.setText(created + " study task(s) created.");
@@ -64,7 +72,7 @@ public class RoadmapView {
         });
         MainApp.styleMessage(message);
 
-        VBox header = new VBox(10, backButton, title, subtitle, generateSchedule, message);
+        VBox header = new VBox(10, backButton, title, subtitle, generateScheduleButton, message);
         header.setPadding(new Insets(25));
         MainApp.styleRegion(header);
         root.getChildren().addAll(header, itemContainer);
@@ -75,20 +83,45 @@ public class RoadmapView {
             StudentProfileDto profile = profileApiClient.getProfile();
             if (profile == null) {
                 message.setText("Complete your student profile before configuring roadmap items.");
+                generateScheduleButton.setDisable(true);
                 return;
             }
             var subjects = referenceApiClient.getSubjects(profile.branchId(), profile.semesterId());
             var items = roadmapApiClient.getItems(roadmap.roadmapId());
+            subjectsAvailable = !subjects.isEmpty();
+            pendingItemIds.clear();
+            configuredItemIds.clear();
+            for (RoadmapItemDto item : items) {
+                if ("PENDING".equalsIgnoreCase(item.status())) {
+                    pendingItemIds.add(item.itemId());
+                    if (isConfigured(item)) {
+                        configuredItemIds.add(item.itemId());
+                    }
+                }
+            }
             itemContainer.getChildren().clear();
             if (items.isEmpty()) {
                 itemContainer.getChildren().add(new Label("No roadmap items were returned."));
+                message.setText("This roadmap has no items to schedule.");
+                updateScheduleButton();
                 return;
             }
             for (RoadmapItemDto item : items) {
                 itemContainer.getChildren().add(createItemCard(item, subjects));
             }
+            if (pendingItemIds.isEmpty()) {
+                message.setText("There are no pending roadmap items to schedule.");
+            } else if (!subjectsAvailable) {
+                message.setText("No subjects are configured for your profile branch and semester. "
+                        + "Add subjects to the database before scheduling.");
+            } else if (!configuredItemIds.containsAll(pendingItemIds)) {
+                message.setText("Choose a subject and duration for every pending roadmap item "
+                        + "before generating the schedule.");
+            }
+            updateScheduleButton();
         } catch (Exception e) {
             message.setText("Roadmap could not be loaded: " + e.getMessage());
+            generateScheduleButton.setDisable(true);
         }
     }
 
@@ -109,6 +142,7 @@ public class RoadmapView {
         ComboBox<SubjectOption> subjectCombo = new ComboBox<>();
         subjectCombo.getItems().setAll(subjects);
         subjectCombo.setPromptText("Select a subject from your branch and semester");
+        subjectCombo.setDisable(subjects.isEmpty());
         subjects.stream()
                 .filter(subject -> java.util.Objects.equals(subject.subjectId(), item.subjectId()))
                 .findFirst()
@@ -122,6 +156,7 @@ public class RoadmapView {
 
         Button saveConfiguration = new Button("Save subject and duration");
         MainApp.styleButton(saveConfiguration, false);
+        saveConfiguration.setDisable(subjects.isEmpty());
         saveConfiguration.setOnAction(event -> {
             if (subjectCombo.getValue() == null) {
                 message.setText("Select the matching branch/semester subject.");
@@ -131,6 +166,8 @@ public class RoadmapView {
                 int minutes = Integer.parseInt(estimatedMinutes.getText().trim());
                 roadmapApiClient.configureItem(
                         item.itemId(), subjectCombo.getValue().subjectId(), minutes);
+                configuredItemIds.add(item.itemId());
+                updateScheduleButton();
                 message.setText("Roadmap item configuration saved.");
             } catch (NumberFormatException e) {
                 message.setText("Enter the estimated duration in whole minutes.");
@@ -146,6 +183,15 @@ public class RoadmapView {
         statusCombo.setOnAction(event -> {
             try {
                 roadmapApiClient.updateItemStatus(item.itemId(), statusCombo.getValue());
+                if ("PENDING".equals(statusCombo.getValue())) {
+                    pendingItemIds.add(item.itemId());
+                    if (isConfigured(item)) {
+                        configuredItemIds.add(item.itemId());
+                    }
+                } else {
+                    pendingItemIds.remove(item.itemId());
+                }
+                updateScheduleButton();
                 message.setText("Roadmap status updated.");
             } catch (Exception e) {
                 message.setText("Status update failed: " + e.getMessage());
@@ -169,6 +215,18 @@ public class RoadmapView {
         combo.setMinHeight(45);
         combo.setStyle("-fx-background-color: #1E293B; -fx-background-radius: 10;"
                 + "-fx-border-color: #334155; -fx-border-radius: 10; -fx-padding: 5;");
+    }
+
+    private boolean isConfigured(RoadmapItemDto item) {
+        return item.subjectId() != null
+                && item.estimatedMinutes() != null
+                && item.estimatedMinutes() > 0;
+    }
+
+    private void updateScheduleButton() {
+        generateScheduleButton.setDisable(!subjectsAvailable
+                || pendingItemIds.isEmpty()
+                || !configuredItemIds.containsAll(pendingItemIds));
     }
 
     public Parent getView() {

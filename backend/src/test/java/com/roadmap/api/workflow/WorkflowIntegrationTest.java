@@ -1,6 +1,7 @@
 package com.roadmap.api.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -189,6 +190,29 @@ class WorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].skillId").value(2));
+    }
+
+    @Test
+    void generatesRoadmapsForCareerNamesFromTheDatabaseCatalog() throws Exception {
+        for (int careerId : List.of(2, 3, 4)) {
+            MvcResult generated = mockMvc.perform(post("/api/roadmaps")
+                            .header("Authorization", studentToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"careerId\":" + careerId + "}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            JsonNode roadmap = objectMapper.readTree(
+                    generated.getResponse().getContentAsString());
+            int roadmapId = roadmap.get("roadmapId").asInt();
+
+            mockMvc.perform(get("/api/roadmaps/" + roadmapId + "/items")
+                            .header("Authorization", studentToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+            if (careerId == 4) {
+                assertTrue(roadmap.get("description").asText().contains("Starter roadmap"));
+            }
+        }
     }
 
     @Test

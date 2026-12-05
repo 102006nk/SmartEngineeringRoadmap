@@ -98,6 +98,9 @@ public class StudySchedulerService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "RoadmapService returned a null pending-item list");
         }
+        if (pendingItems.isEmpty()) {
+            return 0;
+        }
 
         if (!studyTaskDAO.lockRoadmapForSchedule(profile.userId(), roadmapId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -106,6 +109,11 @@ public class StudySchedulerService {
 
         List<Subject> subjects = subjectDAO.findByBranchAndSemester(
                 profile.branchId(), profile.semesterId());
+        if (subjects.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No subjects are configured for your profile branch and semester. "
+                            + "Add subjects to branch_semester_subjects before scheduling.");
+        }
         Map<Integer, Subject> subjectsById = new HashMap<>();
         for (Subject subject : subjects) {
             subjectsById.put(subject.getSubjectId(), subject);

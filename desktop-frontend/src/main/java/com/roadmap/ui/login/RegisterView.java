@@ -1,6 +1,6 @@
 package com.roadmap.ui.login;
 
-import com.roadmap.service.AuthService;
+import com.roadmap.api.AuthApiClient;
 import com.roadmap.ui.MainApp;
 
 import javafx.geometry.Insets;
@@ -11,8 +11,8 @@ import javafx.scene.layout.*;
 
 public class RegisterView {
 
-    private final AuthService authService =
-            new AuthService();
+    private final AuthApiClient authApiClient =
+            new AuthApiClient();
 
     private final StackPane root = new StackPane();
 
@@ -76,11 +76,10 @@ public class RegisterView {
 
             try {
 
-                int userId =
-                        authService.registerStudent(
-                                nameField.getText().trim(),
-                                emailField.getText().trim(),
-                                passwordField.getText());
+                authApiClient.register(
+                        nameField.getText().trim(),
+                        emailField.getText().trim(),
+                        passwordField.getText());
 
                 message.setText(
                         "Registration successful!");

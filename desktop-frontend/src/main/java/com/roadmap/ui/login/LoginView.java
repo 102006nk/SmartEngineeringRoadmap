@@ -1,7 +1,6 @@
 package com.roadmap.ui.login;
 
-import com.roadmap.model.User;
-import com.roadmap.service.AuthService;
+import com.roadmap.api.AuthApiClient;
 import com.roadmap.ui.MainApp;
 import com.roadmap.ui.profile.ProfileView;
 
@@ -13,8 +12,8 @@ import javafx.scene.layout.*;
 
 public class LoginView {
 
-    private final AuthService authService =
-            new AuthService();
+    private final AuthApiClient authApiClient =
+            new AuthApiClient();
 
     private final StackPane root = new StackPane();
 
@@ -83,22 +82,14 @@ public class LoginView {
 
             try {
 
-                User user = authService.login(
+                authApiClient.login(
                         emailField.getText().trim(),
                         passwordField.getText());
 
-                if (user != null) {
-
-                    MainApp.setScene(
-                            MainApp.createScene(
-                                    new ProfileView().getView(),
-                                    900, 700));
-
-                } else {
-
-                    message.setText(
-                            "Invalid email or password.");
-                }
+                MainApp.setScene(
+                        MainApp.createScene(
+                                new ProfileView().getView(),
+                                900, 700));
 
             } catch (Exception e) {
 

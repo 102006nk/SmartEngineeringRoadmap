@@ -5,9 +5,6 @@ import com.roadmap.dao.UserDAO;
 import com.roadmap.model.User;
 import com.roadmap.util.PasswordUtil;
 
-import com.roadmap.util.SessionManager;
-
-
 import java.sql.SQLException;
 
 public class AuthService {
@@ -72,14 +69,6 @@ public class AuthService {
         boolean passwordMatches = PasswordUtil.verifyPassword(
                 password, user.getPasswordHash());
 
-       
-if (!passwordMatches) {
-    return null;
-}
-
-SessionManager.setCurrentUser(user);
-
-return user;
-
+        return passwordMatches ? user : null;
     }
 }

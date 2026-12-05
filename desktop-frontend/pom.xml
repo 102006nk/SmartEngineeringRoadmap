@@ -2,12 +2,12 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.smartengineering</groupId>
     <artifactId>roadmap-desktop</artifactId>
     <version>1.0.0</version>
+    <name>Smart Engineering Roadmap Desktop</name>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
@@ -16,27 +16,20 @@
     </properties>
 
     <dependencies>
-
-        <!-- Member A/B/C Backend Classes -->
         <dependency>
             <groupId>com.smartengineering</groupId>
             <artifactId>roadmap-backend</artifactId>
             <version>1.0.0</version>
         </dependency>
-
-        <!-- JavaFX UI -->
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
             <version>${javafx.version}</version>
         </dependency>
-
     </dependencies>
 
     <build>
         <plugins>
-
-            <!-- Java Compiler -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -45,8 +38,6 @@
                     <release>21</release>
                 </configuration>
             </plugin>
-
-            <!-- JavaFX Application Runner -->
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
@@ -55,8 +46,6 @@
                     <mainClass>com.roadmap.ui.MainApp</mainClass>
                 </configuration>
             </plugin>
-
         </plugins>
     </build>
-
 </project>

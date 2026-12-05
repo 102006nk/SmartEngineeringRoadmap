@@ -6,10 +6,19 @@ import com.roadmap.model.User;
 public class SessionManager {
 
     private static User currentUser;
+    private static String authToken;
 
     // Store logged-in user
     public static void setCurrentUser(User user) {
         currentUser = user;
+    }
+
+    public static void setAuthToken(String token) {
+        authToken = token;
+    }
+
+    public static String getAuthToken() {
+        return authToken;
     }
 
     // Retrieve logged-in user
@@ -43,5 +52,6 @@ public class SessionManager {
     // Clear session
     public static void logout() {
         currentUser = null;
+        authToken = null;
     }
 }

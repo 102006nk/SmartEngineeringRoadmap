@@ -21,17 +21,21 @@ public class StudentResourceProgressDAO {
         String sql = """
                 INSERT INTO student_resource_progress
                     (user_id, resource_id, is_bookmarked, completion_status, last_accessed)
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, COALESCE(?, FALSE), COALESCE(?, 'NOT_STARTED'), ?)
                 ON DUPLICATE KEY UPDATE
-                    is_bookmarked = COALESCE(VALUES(is_bookmarked), is_bookmarked),
-                    completion_status = COALESCE(VALUES(completion_status), completion_status),
-                    last_accessed = VALUES(last_accessed)
+                    is_bookmarked = COALESCE(?, is_bookmarked),
+                    completion_status = COALESCE(?, completion_status),
+                    last_accessed = ?
                 """;
         LocalDateTime now = LocalDateTime.now();
+        Timestamp timestamp = Timestamp.valueOf(now);
         jdbcTemplate.update(sql, userId, resourceId,
                 bookmarked,
                 completionStatus,
-                Timestamp.valueOf(now));
+                timestamp,
+                bookmarked,
+                completionStatus,
+                timestamp);
     }
 
     public List<StudentResourceProgress> findByUserId(int userId) {
@@ -40,6 +44,7 @@ public class StudentResourceProgressDAO {
                        completion_status, last_accessed
                 FROM student_resource_progress
                 WHERE user_id = ?
+                ORDER BY last_accessed DESC, progress_id DESC
                 """;
         return jdbcTemplate.query(sql, (rs, rowNum) -> mapProgress(rs), userId);
     }
@@ -50,6 +55,7 @@ public class StudentResourceProgressDAO {
                        completion_status, last_accessed
                 FROM student_resource_progress
                 WHERE user_id = ? AND is_bookmarked = TRUE
+                ORDER BY last_accessed DESC, progress_id DESC
                 """;
         return jdbcTemplate.query(sql, (rs, rowNum) -> mapProgress(rs), userId);
     }

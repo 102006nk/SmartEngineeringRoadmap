@@ -1,6 +1,7 @@
 package com.roadmap.service;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 
@@ -20,14 +21,22 @@ public class ResourceProgressService {
     }
 
     public void updateCompletionStatus(int userId, int resourceId, String status) {
-        if (!List.of("NOT_STARTED", "IN_PROGRESS", "COMPLETED").contains(status)) {
+        if (status == null) {
+            throw new IllegalArgumentException("Completion status is required");
+        }
+        String normalizedStatus = status.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("NOT_STARTED", "IN_PROGRESS", "COMPLETED").contains(normalizedStatus)) {
             throw new IllegalArgumentException("Invalid completion status: " + status);
         }
-        progressDAO.upsert(userId, resourceId, null, status);
+        progressDAO.upsert(userId, resourceId, null, normalizedStatus);
     }
 
     public List<StudentResourceProgress> getBookmarkedResources(int userId) {
         return progressDAO.findBookmarkedByUserId(userId);
+    }
+
+    public List<StudentResourceProgress> getProgress(int userId) {
+        return progressDAO.findByUserId(userId);
     }
 
     public int getCompletedResourcesCount(int userId) {

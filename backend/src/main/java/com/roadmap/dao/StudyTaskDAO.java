@@ -2,9 +2,10 @@ package com.roadmap.dao;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Time;
 import java.sql.Date;
+import java.sql.Time;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,21 +21,29 @@ public class StudyTaskDAO {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public boolean existsDuplicate(int userId, Integer roadmapId, String taskTitle, LocalDate scheduledDate) {
-        if (roadmapId == null) {
-            Integer count = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*)
-                    FROM study_tasks
-                    WHERE user_id = ? AND roadmap_id IS NULL AND task_title = ? AND scheduled_date = ?
-                    """, Integer.class, userId, taskTitle, Date.valueOf(scheduledDate));
-            return count != null && count > 0;
-        }
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
+    public boolean lockRoadmapForSchedule(int userId, int roadmapId) {
+        List<Integer> rows = jdbcTemplate.query("""
+                SELECT roadmap_id
+                FROM roadmaps
+                WHERE roadmap_id = ? AND user_id = ?
+                FOR UPDATE
+                """, (rs, rowNum) -> rs.getInt("roadmap_id"), roadmapId, userId);
+        return !rows.isEmpty();
+    }
+
+    public boolean existsDuplicate(int userId, int roadmapId, String taskTitle,
+                                   Integer subjectId, String description) {
+        List<Integer> rows = jdbcTemplate.query("""
+                SELECT task_id
                 FROM study_tasks
-                WHERE user_id = ? AND roadmap_id = ? AND task_title = ? AND scheduled_date = ?
-                """, Integer.class, userId, roadmapId, taskTitle, Date.valueOf(scheduledDate));
-        return count != null && count > 0;
+                WHERE user_id = ? AND roadmap_id = ? AND task_title = ?
+                  AND (subject_id = ? OR (subject_id IS NULL AND ? IS NULL))
+                  AND (description = ? OR (description IS NULL AND ? IS NULL))
+                LIMIT 1
+                FOR UPDATE
+                """, (rs, rowNum) -> rs.getInt("task_id"),
+                userId, roadmapId, taskTitle, subjectId, subjectId, description, description);
+        return !rows.isEmpty();
     }
 
     public void insert(StudyTask task) {
@@ -64,19 +73,25 @@ public class StudyTaskDAO {
     }
 
     public List<StudyTask> findByUserId(int userId) {
-        return jdbcTemplate.query(baseSelect() + " WHERE user_id = ? ORDER BY scheduled_date, start_time",
+        return jdbcTemplate.query(baseSelect() + " WHERE user_id = ? ORDER BY scheduled_date, start_time, task_id",
+                (rs, rowNum) -> mapTask(rs), userId);
+    }
+
+    public List<StudyTask> findByUserIdForSchedule(int userId) {
+        return jdbcTemplate.query(baseSelect()
+                        + " WHERE user_id = ? ORDER BY scheduled_date, start_time, task_id FOR UPDATE",
                 (rs, rowNum) -> mapTask(rs), userId);
     }
 
     public List<StudyTask> findTodayByUserId(int userId) {
         return jdbcTemplate.query(baseSelect() +
-                " WHERE user_id = ? AND scheduled_date = CURRENT_DATE ORDER BY start_time",
+                " WHERE user_id = ? AND scheduled_date = CURRENT_DATE ORDER BY start_time, task_id",
                 (rs, rowNum) -> mapTask(rs), userId);
     }
 
     public List<StudyTask> findUpcomingByUserId(int userId) {
         return jdbcTemplate.query(baseSelect() +
-                " WHERE user_id = ? AND scheduled_date >= CURRENT_DATE ORDER BY scheduled_date, start_time",
+                " WHERE user_id = ? AND scheduled_date >= CURRENT_DATE ORDER BY scheduled_date, start_time, task_id",
                 (rs, rowNum) -> mapTask(rs), userId);
     }
 
@@ -104,8 +119,10 @@ public class StudyTaskDAO {
         task.setTaskTitle(rs.getString("task_title"));
         task.setDescription(rs.getString("description"));
         task.setScheduledDate(rs.getDate("scheduled_date").toLocalDate());
-        task.setStartTime(rs.getTime("start_time").toLocalTime());
-        task.setEndTime(rs.getTime("end_time").toLocalTime());
+        Time startTime = rs.getTime("start_time");
+        Time endTime = rs.getTime("end_time");
+        task.setStartTime(startTime == null ? null : startTime.toLocalTime());
+        task.setEndTime(endTime == null ? null : endTime.toLocalTime());
         task.setEstimatedMinutes(rs.getObject("estimated_minutes", Integer.class));
         task.setPriority(rs.getString("priority"));
         task.setStatus(rs.getString("status"));

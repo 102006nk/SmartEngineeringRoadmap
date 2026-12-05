@@ -34,7 +34,7 @@ public class SubjectDAO {
         subject.setSemesterId(rs.getObject("semester_id", Integer.class));
         subject.setSubjectCode(rs.getString("subject_code"));
         subject.setSubjectName(rs.getString("subject_name"));
-        subject.setCredits(rs.getObject("credits", Integer.class));
+        subject.setCredits(rs.getBigDecimal("credits"));
         subject.setDescription(rs.getString("description"));
         return subject;
     }

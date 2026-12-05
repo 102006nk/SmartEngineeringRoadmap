@@ -1,0 +1,112 @@
+package com.smartengineering.roadmap.api;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import java.util.StringJoiner;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+public final class BackendHttpClient {
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
+
+    private final URI baseUri;
+    private final HttpClient httpClient;
+    private final ObjectMapper objectMapper;
+
+    public BackendHttpClient(URI baseUri) {
+        String normalizedBase = baseUri.toString().endsWith("/") ? baseUri.toString() : baseUri + "/";
+        this.baseUri = URI.create(normalizedBase);
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .build();
+        this.objectMapper = new ObjectMapper();
+    }
+
+    public static BackendHttpClient fromEnvironment() {
+        String configuredUrl = System.getenv().getOrDefault("ROADMAP_API_BASE_URL", "http://localhost:8080");
+        return new BackendHttpClient(URI.create(configuredUrl));
+    }
+
+    public URI baseAddress() {
+        return baseUri;
+    }
+
+    public <T> java.util.concurrent.CompletableFuture<T> get(String path, TypeReference<T> responseType) {
+        return request(build(path).GET().build()).thenApply(body -> read(body, responseType));
+    }
+
+    public <T> java.util.concurrent.CompletableFuture<T> get(String path, Class<T> responseType) {
+        return request(build(path).GET().build()).thenApply(body -> read(body, responseType));
+    }
+
+    public java.util.concurrent.CompletableFuture<Void> put(String path) {
+        return request(build(path).PUT(HttpRequest.BodyPublishers.noBody()).build())
+                .thenApply(ignored -> null);
+    }
+
+    public java.util.concurrent.CompletableFuture<Void> delete(String path) {
+        return request(build(path).DELETE().build()).thenApply(ignored -> null);
+    }
+
+    public <T> java.util.concurrent.CompletableFuture<T> post(String path, Class<T> responseType) {
+        return request(build(path).POST(HttpRequest.BodyPublishers.noBody()).build())
+                .thenApply(body -> read(body, responseType));
+    }
+
+    public static String query(Map<String, String> parameters) {
+        StringJoiner query = new StringJoiner("&");
+        parameters.forEach((name, value) -> query.add(encode(name) + "=" + encode(value)));
+        String result = query.toString();
+        return result.isEmpty() ? "" : "?" + result;
+    }
+
+    private HttpRequest.Builder build(String path) {
+        return HttpRequest.newBuilder(baseUri.resolve(path))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Accept", "application/json");
+    }
+
+    private java.util.concurrent.CompletableFuture<String> request(HttpRequest request) {
+        return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenApply(response -> {
+                    if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                        String detail = response.body() == null ? "" : response.body().strip();
+                        if (detail.length() > 240) {
+                            detail = detail.substring(0, 240);
+                        }
+                        throw new BackendApiException(response.statusCode(),
+                                "Backend returned HTTP " + response.statusCode()
+                                        + (detail.isEmpty() ? "" : ": " + detail));
+                    }
+                    return response.body();
+                });
+    }
+
+    private <T> T read(String body, TypeReference<T> responseType) {
+        try {
+            return objectMapper.readValue(body, responseType);
+        } catch (JsonProcessingException exception) {
+            throw new BackendApiException("Backend returned an unreadable JSON response", exception);
+        }
+    }
+
+    private <T> T read(String body, Class<T> responseType) {
+        try {
+            return objectMapper.readValue(body, responseType);
+        } catch (JsonProcessingException exception) {
+            throw new BackendApiException("Backend returned an unreadable JSON response", exception);
+        }
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+}

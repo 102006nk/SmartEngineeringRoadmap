@@ -30,4 +30,9 @@ public class LearningResourceService {
     public List<LearningResource> filterResources(Integer subjectId, Integer skillId, String difficulty) {
         return learningResourceDAO.findFiltered(subjectId, skillId, difficulty);
     }
+
+    public List<LearningResource> filterResources(Integer subjectId, Integer skillId,
+                                                  String difficulty, String searchTerm) {
+        return learningResourceDAO.findFiltered(subjectId, skillId, difficulty, searchTerm);
+    }
 }

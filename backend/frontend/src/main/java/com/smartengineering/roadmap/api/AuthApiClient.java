@@ -10,16 +10,45 @@ public final class AuthApiClient {
         this.httpClient = httpClient;
     }
 
-    public CompletableFuture<AuthResponse> login(String email, String password) {
-        return httpClient.postJson("/api/auth/login",
+    public CompletableFuture<AuthResponse> login(
+            String email, String password) {
+
+        return httpClient.postJson(
+                "/api/auth/login",
                 Map.of("email", email, "password", password),
-                AuthResponse.class);
+                AuthResponse.class
+        ).thenApply(response -> {
+            if (response == null || response.token() == null
+                    || response.token().isBlank()) {
+                throw new BackendApiException(
+                        "Login succeeded but the backend did not return a JWT token", new IllegalStateException("Missing JWT token ")
+                );
+            }
+
+            httpClient.setBearerToken(response.token());
+
+            return response;
+        });
     }
 
     public CompletableFuture<AuthResponse> register(
             String name, String email, String password) {
-        return httpClient.postJson("/api/auth/register",
-                Map.of("name", name, "email", email, "password", password),
-                AuthResponse.class);
+
+        return httpClient.postJson(
+                "/api/auth/register",
+                Map.of(
+                        "name", name,
+                        "email", email,
+                        "password", password
+                ),
+                AuthResponse.class
+        ).thenApply(response -> {
+            if (response != null && response.token() != null
+                    && !response.token().isBlank()) {
+                httpClient.setBearerToken(response.token());
+            }
+
+            return response;
+        });
     }
 }

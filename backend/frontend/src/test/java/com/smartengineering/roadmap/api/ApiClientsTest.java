@@ -213,7 +213,6 @@ class ApiClientsTest {
         assertEquals(42, response.userId());
         assertEquals("<none>", authorizationHeaders.get(0));
 
-        httpClient.setBearerToken(response.token());
         assertEquals(31, tasksApi.getTasks().join().get(0).taskId());
         assertTrue(authorizationHeaders.contains("Bearer test-jwt"));
     }

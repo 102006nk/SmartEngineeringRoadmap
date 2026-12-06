@@ -15,11 +15,13 @@ class JwtServiceTest {
                     "0123456789abcdef0123456789abcdef".getBytes());
 
     @Test
-    void startsWithAnEphemeralSecretWhenJwtSecretIsUnset() {
-        JwtService jwtService = new JwtService("", 60_000);
-        String token = jwtService.issueToken(29, "student@example.test", "STUDENT");
+    void requiresAStableSecretWhenJwtSecretIsUnset() {
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> new JwtService("", 60_000));
 
-        assertEquals(29, jwtService.parseToken(token).userId());
+        assertEquals(
+                "JWT_SECRET must be configured with a stable Base64-encoded key",
+                exception.getMessage());
     }
 
     @Test
@@ -31,6 +33,15 @@ class JwtServiceTest {
 
         assertEquals(29, identity.userId());
         assertEquals("student@example.test", identity.email());
+    }
+
+    @Test
+    void acceptsTokensAcrossInstancesUsingTheSameConfiguredSecret() {
+        JwtService issuer = new JwtService(SECRET, 60_000);
+        JwtService verifier = new JwtService(SECRET, 60_000);
+        String token = issuer.issueToken(29, "student@example.test", "STUDENT");
+
+        assertEquals(29, verifier.parseToken(token).userId());
     }
 
     @Test

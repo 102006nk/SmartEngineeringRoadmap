@@ -3,7 +3,6 @@ package com.roadmap.security;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
-import java.security.SecureRandom;
 import javax.crypto.SecretKey;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -22,16 +21,15 @@ public class JwtService {
     public JwtService(
             @Value("${jwt.secret}") String encodedSecret,
             @Value("${jwt.expiration-ms:3600000}") long expirationMillis) {
-        byte[] secret;
         if (encodedSecret == null || encodedSecret.isBlank()) {
-            secret = new byte[32];
-            new SecureRandom().nextBytes(secret);
-        } else {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be configured with a stable Base64-encoded key");
+        }
+        byte[] secret;
         try {
             secret = Base64.getDecoder().decode(encodedSecret);
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException("JWT_SECRET must be valid Base64", exception);
-        }
         }
         if (secret.length < 32) {
             throw new IllegalStateException("JWT_SECRET must decode to at least 32 bytes");

@@ -225,7 +225,11 @@ public class RoadmapApplication extends Application {
                 alert.initOwner(owner);
                 alert.setTitle("Authentication failed");
                 alert.setHeaderText("Could not sign in");
-                alert.setContentText(cause.getMessage());
+                String message = cause instanceof BackendApiException apiException
+                        && apiException.getStatusCode() == 401
+                        ? "Email or password is incorrect. Use your registered email, or choose Create account."
+                        : cause.getMessage();
+                alert.setContentText(message);
                 alert.showAndWait();
             }
         }
@@ -276,8 +280,22 @@ public class RoadmapApplication extends Application {
         sidebarFoot.getChildren().get(1).getStyleClass().add("eyebrow");
         sidebarFoot.getChildren().get(2).getStyleClass().add("sidebar-foot-note");
 
-        sidebar.getChildren().addAll(brand, profile, navLabel, navigation, spacer, sidebarFoot);
+        Button signOut = navButton("Sign out", "↪");
+        signOut.setOnAction(event -> signOut());
+        sidebar.getChildren().addAll(
+                brand, profile, navLabel, navigation, spacer, signOut, sidebarFoot);
         return sidebar;
+    }
+
+    private void signOut() {
+        backendHttpClient.setBearerToken(null);
+        Stage owner = (Stage) shell.getScene().getWindow();
+        if (!authenticate(owner)) {
+            owner.close();
+            return;
+        }
+        showPage("Dashboard");
+        checkBackendConnection();
     }
 
     private Button navButton(String title, String icon) {
@@ -418,6 +436,21 @@ public class RoadmapApplication extends Application {
                         backendStatus.getStyleClass().add("backend-online");
                         backendStatus.setTooltip(new Tooltip("GET /api/resources succeeded."));
                     } else {
+                        Throwable cause = error;
+                        while (cause instanceof CompletionException && cause.getCause() != null) {
+                            cause = cause.getCause();
+                        }
+                        if (cause instanceof BackendApiException apiException
+                                && apiException.getStatusCode() == 401) {
+                            backendStatus.setText("●  API ONLINE · AUTH REQUIRED");
+                            backendStatus.getStyleClass().removeAll("demo-badge", "backend-offline");
+                            backendStatus.getStyleClass().add("backend-online");
+                            String message = "The API responded, but rejected the session token. "
+                                    + "Choose Sign out in the sidebar, then sign in again.";
+                            backendStatus.setTooltip(new Tooltip(message));
+                            showNotice(message, true);
+                            return;
+                        }
                         backendStatus.setText("●  BACKEND OFFLINE");
                         backendStatus.getStyleClass().remove("demo-badge");
                         backendStatus.getStyleClass().add("backend-offline");
@@ -451,7 +484,10 @@ public class RoadmapApplication extends Application {
             cause = cause.getCause();
         }
         if (cause instanceof BackendApiException apiException) {
-            if (apiException.getStatusCode() == 503 || apiException.getStatusCode() == 401) {
+            if (apiException.getStatusCode() == 401) {
+                return "The session token was rejected or expired. Choose Sign out in the sidebar, then sign in again.";
+            }
+            if (apiException.getStatusCode() == 503) {
                 return "Backend requires an authenticated student profile: " + apiException.getMessage();
             }
             return apiException.getMessage();
@@ -995,7 +1031,11 @@ public class RoadmapApplication extends Application {
     private void loadSubjectOptions() {
         learningResourcesApi.getResources(null, null, null, null)
                 .whenComplete((resources, error) -> Platform.runLater(() -> {
-                    if (error != null || !currentPage.equals("Resources") || resourceSubject == null) {
+                    if (!currentPage.equals("Resources") || resourceSubject == null) {
+                        return;
+                    }
+                    if (error != null) {
+                        showNotice("Subject filters could not be loaded. " + errorMessage(error), true);
                         return;
                     }
                     Integer selectedSubjectId = resourceSubject.getValue() == null
@@ -1140,26 +1180,27 @@ public class RoadmapApplication extends Application {
         if (branch == null || semester == null) {
             return;
         }
-        referenceApi.getBranches().whenComplete((branches, error) ->
-                Platform.runLater(() -> {
-                    if (error == null) {
-                        branch.getItems().setAll(branches);
-                    } else {
-                        showNotice("Branches could not be loaded. " + errorMessage(error), true);
-                    }
-                }));
-        referenceApi.getSemesters().whenComplete((semesters, error) ->
-                Platform.runLater(() -> {
-                    if (error == null) {
-                        semester.getItems().setAll(semesters);
-                    } else {
-                        showNotice("Semesters could not be loaded. " + errorMessage(error), true);
-                    }
-                }));
-        profileApi.getProfile().whenComplete((profile, error) ->
-                Platform.runLater(() -> {
+        CompletableFuture<List<ReferenceOption>> branchesRequest = referenceApi.getBranches();
+        CompletableFuture<List<ReferenceOption>> semestersRequest = referenceApi.getSemesters();
+        CompletableFuture.allOf(branchesRequest, semestersRequest)
+                .whenComplete((ignored, error) -> Platform.runLater(() -> {
                     if (error != null) {
-                        showNotice("Profile could not be loaded. " + errorMessage(error), true);
+                        showNotice("Branch and semester options could not be loaded. "
+                                + errorMessage(error), true);
+                        return;
+                    }
+                    List<ReferenceOption> branches = branchesRequest.join();
+                    List<ReferenceOption> semesters = semestersRequest.join();
+                    branch.getItems().setAll(branches);
+                    semester.getItems().setAll(semesters);
+                    if (branches.isEmpty() || semesters.isEmpty()) {
+                        showNotice("The backend returned no branch or semester options.", true);
+                        return;
+                    }
+                    profileApi.getProfile().whenComplete((profile, profileError) ->
+                Platform.runLater(() -> {
+                    if (profileError != null) {
+                        showNotice("Profile could not be loaded. " + errorMessage(profileError), true);
                         return;
                     }
                     if (profile == null) {
@@ -1188,6 +1229,7 @@ public class RoadmapApplication extends Application {
                                 ? "" : profile.dailyStudyHours().toPlainString());
                     }
                     showNotice("Existing profile loaded.", false);
+                }));
                 }));
     }
 
@@ -1310,10 +1352,13 @@ public class RoadmapApplication extends Application {
         }
         referenceApi.getSkills().whenComplete((skills, error) ->
                 Platform.runLater(() -> {
-                    if (error == null) {
-                        catalog.getItems().setAll(skills);
-                    } else {
+                    if (error != null) {
                         showNotice("Skill catalog could not be loaded. " + errorMessage(error), true);
+                        return;
+                    }
+                    catalog.getItems().setAll(skills);
+                    if (skills.isEmpty()) {
+                        showNotice("The backend returned no skills in the catalog.", true);
                     }
                 }));
         loadStudentSkills();

@@ -1,8 +1,8 @@
--- MySQL dump 10.13  Distrib 8.4.13, for Win64 (x86_64)
+-- MySQL dump 10.13  Distrib 26.10.0, for Win64 (x86_64)
 --
--- Host: localhost    Database: smart_engineering_roadmap
+-- Host: 127.0.0.1    Database: smart_engineering_roadmap
 -- ------------------------------------------------------
--- Server version	8.4.13
+-- Server version	26.10.0
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -116,8 +116,11 @@ CREATE TABLE `learning_resources` (
   `difficulty` enum('BEGINNER','INTERMEDIATE','ADVANCED') DEFAULT 'BEGINNER',
   `is_verified` tinyint(1) DEFAULT '0',
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+  `skill_id` int DEFAULT NULL,
   PRIMARY KEY (`resource_id`),
   KEY `subject_id` (`subject_id`),
+  KEY `idx_learning_resources_skill_id` (`skill_id`),
+  CONSTRAINT `fk_learning_resources_skill` FOREIGN KEY (`skill_id`) REFERENCES `skills` (`skill_id`),
   CONSTRAINT `learning_resources_ibfk_1` FOREIGN KEY (`subject_id`) REFERENCES `branch_semester_subjects` (`subject_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -128,7 +131,7 @@ CREATE TABLE `learning_resources` (
 
 LOCK TABLES `learning_resources` WRITE;
 /*!40000 ALTER TABLE `learning_resources` DISABLE KEYS */;
-INSERT INTO `learning_resources` VALUES (1,NULL,'Java Learning','DOCUMENTATION','https://dev.java/learn/','Java programming learning material.','BEGINNER',0,'2026-11-28 17:13:08'),(2,NULL,'Python Official Tutorial','DOCUMENTATION','https://docs.python.org/3/tutorial/','Official Python tutorial.','BEGINNER',0,'2026-11-28 17:13:08'),(3,NULL,'Git Documentation','DOCUMENTATION','https://git-scm.com/doc','Git documentation and learning guides.','BEGINNER',0,'2026-11-28 17:13:08'),(4,NULL,'GitHub Skills','COURSE','https://skills.github.com/','Interactive GitHub learning experiences.','BEGINNER',0,'2026-11-28 17:13:08'),(5,NULL,'MDN Web Docs','DOCUMENTATION','https://developer.mozilla.org/','Web development documentation.','BEGINNER',0,'2026-11-28 17:13:08'),(6,NULL,'SQLBolt','WEBSITE','https://sqlbolt.com/','Interactive SQL learning exercises.','BEGINNER',0,'2026-11-28 17:13:08'),(7,NULL,'Spring Guides','DOCUMENTATION','https://spring.io/guides','Spring development guides.','INTERMEDIATE',0,'2026-11-28 17:13:08'),(8,NULL,'Linux Documentation','DOCUMENTATION','https://www.kernel.org/doc/','Linux kernel documentation.','ADVANCED',0,'2026-11-28 17:13:08'),(9,NULL,'MATLAB Documentation','DOCUMENTATION','https://www.mathworks.com/help/matlab/','MATLAB documentation and reference.','INTERMEDIATE',0,'2026-11-28 17:13:08'),(10,NULL,'AutoCAD Learning','WEBSITE','https://www.autodesk.com/learn','Autodesk learning resources.','BEGINNER',0,'2026-11-28 17:13:08'),(11,NULL,'SolidWorks','WEBSITE','https://www.solidworks.com/','SolidWorks product and learning information.','BEGINNER',0,'2026-11-28 17:13:08'),(12,NULL,'NPTEL','COURSE','https://nptel.ac.in/','Online engineering and science courses.','BEGINNER',0,'2026-11-28 17:13:08'),(13,NULL,'MIT OpenCourseWare','COURSE','https://ocw.mit.edu/','Open course material across engineering and science.','INTERMEDIATE',0,'2026-11-28 17:13:08'),(14,NULL,'freeCodeCamp','COURSE','https://www.freecodecamp.org/','Interactive programming and web development learning.','BEGINNER',0,'2026-11-28 17:13:08'),(15,NULL,'W3Schools','WEBSITE','https://www.w3schools.com/','Introductory programming and web development tutorials.','BEGINNER',0,'2026-11-28 17:13:08');
+INSERT INTO `learning_resources` VALUES (1,NULL,'Java Learning','DOCUMENTATION','https://dev.java/learn/','Java programming learning material.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(2,NULL,'Python Official Tutorial','DOCUMENTATION','https://docs.python.org/3/tutorial/','Official Python tutorial.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(3,NULL,'Git Documentation','DOCUMENTATION','https://git-scm.com/doc','Git documentation and learning guides.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(4,NULL,'GitHub Skills','COURSE','https://skills.github.com/','Interactive GitHub learning experiences.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(5,NULL,'MDN Web Docs','DOCUMENTATION','https://developer.mozilla.org/','Web development documentation.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(6,NULL,'SQLBolt','WEBSITE','https://sqlbolt.com/','Interactive SQL learning exercises.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(7,NULL,'Spring Guides','DOCUMENTATION','https://spring.io/guides','Spring development guides.','INTERMEDIATE',0,'2026-11-28 17:13:08',NULL),(8,NULL,'Linux Documentation','DOCUMENTATION','https://www.kernel.org/doc/','Linux kernel documentation.','ADVANCED',0,'2026-11-28 17:13:08',NULL),(9,NULL,'MATLAB Documentation','DOCUMENTATION','https://www.mathworks.com/help/matlab/','MATLAB documentation and reference.','INTERMEDIATE',0,'2026-11-28 17:13:08',NULL),(10,NULL,'AutoCAD Learning','WEBSITE','https://www.autodesk.com/learn','Autodesk learning resources.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(11,NULL,'SolidWorks','WEBSITE','https://www.solidworks.com/','SolidWorks product and learning information.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(12,NULL,'NPTEL','COURSE','https://nptel.ac.in/','Online engineering and science courses.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(13,NULL,'MIT OpenCourseWare','COURSE','https://ocw.mit.edu/','Open course material across engineering and science.','INTERMEDIATE',0,'2026-11-28 17:13:08',NULL),(14,NULL,'freeCodeCamp','COURSE','https://www.freecodecamp.org/','Interactive programming and web development learning.','BEGINNER',0,'2026-11-28 17:13:08',NULL),(15,NULL,'W3Schools','WEBSITE','https://www.w3schools.com/','Introductory programming and web development tutorials.','BEGINNER',0,'2026-11-28 17:13:08',NULL);
 /*!40000 ALTER TABLE `learning_resources` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -148,11 +151,16 @@ CREATE TABLE `roadmap_items` (
   `sequence_order` int NOT NULL,
   `status` enum('PENDING','IN_PROGRESS','COMPLETED') DEFAULT 'PENDING',
   `target_date` date DEFAULT NULL,
+  `subject_id` int DEFAULT NULL,
+  `estimated_minutes` int DEFAULT NULL,
   PRIMARY KEY (`item_id`),
   KEY `fk_item_roadmap` (`roadmap_id`),
   KEY `fk_item_skill` (`skill_id`),
+  KEY `idx_roadmap_items_subject_id` (`subject_id`),
   CONSTRAINT `fk_item_roadmap` FOREIGN KEY (`roadmap_id`) REFERENCES `roadmaps` (`roadmap_id`),
-  CONSTRAINT `fk_item_skill` FOREIGN KEY (`skill_id`) REFERENCES `skills` (`skill_id`)
+  CONSTRAINT `fk_item_skill` FOREIGN KEY (`skill_id`) REFERENCES `skills` (`skill_id`),
+  CONSTRAINT `fk_roadmap_items_subject` FOREIGN KEY (`subject_id`) REFERENCES `branch_semester_subjects` (`subject_id`),
+  CONSTRAINT `chk_roadmap_items_estimated_minutes` CHECK (((`estimated_minutes` is null) or (`estimated_minutes` > 0)))
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -162,7 +170,7 @@ CREATE TABLE `roadmap_items` (
 
 LOCK TABLES `roadmap_items` WRITE;
 /*!40000 ALTER TABLE `roadmap_items` DISABLE KEYS */;
-INSERT INTO `roadmap_items` VALUES (1,1,19,'Learn Data Visualization','Develop the skill: Data Visualization. Presenting information through charts and visualizations.. Related subjects: No direct subject match found',1,'IN_PROGRESS','2026-12-08'),(2,1,2,'Learn Python','Develop the skill: Python. Programming language used in automation, data analysis and AI.. Related subjects: No direct subject match found',2,'IN_PROGRESS','2026-12-18'),(3,1,14,'Learn SQL','Develop the skill: SQL. Query language for relational database systems.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28'),(4,2,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'COMPLETED','2026-12-08'),(5,2,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18'),(6,2,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28'),(7,3,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'PENDING','2026-12-08'),(8,3,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18'),(9,3,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28'),(10,4,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'PENDING','2026-12-08'),(11,4,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18'),(12,4,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28');
+INSERT INTO `roadmap_items` VALUES (1,1,19,'Learn Data Visualization','Develop the skill: Data Visualization. Presenting information through charts and visualizations.. Related subjects: No direct subject match found',1,'IN_PROGRESS','2026-12-08',NULL,NULL),(2,1,2,'Learn Python','Develop the skill: Python. Programming language used in automation, data analysis and AI.. Related subjects: No direct subject match found',2,'IN_PROGRESS','2026-12-18',NULL,NULL),(3,1,14,'Learn SQL','Develop the skill: SQL. Query language for relational database systems.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL),(4,2,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'COMPLETED','2026-12-08',NULL,NULL),(5,2,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18',NULL,NULL),(6,2,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL),(7,3,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'PENDING','2026-12-08',NULL,NULL),(8,3,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18',NULL,NULL),(9,3,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL),(10,4,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'PENDING','2026-12-08',NULL,NULL),(11,4,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18',NULL,NULL),(12,4,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL);
 /*!40000 ALTER TABLE `roadmap_items` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -376,10 +384,10 @@ CREATE TABLE `study_tasks` (
   KEY `roadmap_id` (`roadmap_id`),
   KEY `idx_study_tasks_roadmap_item_id` (`roadmap_item_id`),
   KEY `subject_id` (`subject_id`),
+  CONSTRAINT `fk_study_tasks_roadmap_item` FOREIGN KEY (`roadmap_item_id`) REFERENCES `roadmap_items` (`item_id`),
   CONSTRAINT `study_tasks_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`),
   CONSTRAINT `study_tasks_ibfk_2` FOREIGN KEY (`roadmap_id`) REFERENCES `roadmaps` (`roadmap_id`),
   CONSTRAINT `study_tasks_ibfk_3` FOREIGN KEY (`subject_id`) REFERENCES `branch_semester_subjects` (`subject_id`),
-  CONSTRAINT `fk_study_tasks_roadmap_item` FOREIGN KEY (`roadmap_item_id`) REFERENCES `roadmap_items` (`item_id`),
   CONSTRAINT `study_tasks_chk_1` CHECK (((`estimated_minutes` is null) or (`estimated_minutes` > 0))),
   CONSTRAINT `study_tasks_chk_2` CHECK (((`start_time` is null) or (`end_time` is null) or (`end_time` > `start_time`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -410,7 +418,7 @@ CREATE TABLE `users` (
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `email` (`email`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -419,26 +427,17 @@ CREATE TABLE `users` (
 
 LOCK TABLES `users` WRITE;
 /*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` VALUES (1,'Meenakshi','meenakshi123@gmail.com','$2a$12$MQ4KhbQWvAlDTTaSRa2t.OEZ//Zujx6Wy/6MyB.F7hHt3cgyHYXMa','STUDENT','2026-11-28 15:52:01'),(2,'user1','user1@gmail.com','$2a$12$FfFf2EkAaOut51eOHMPx6.H8xky124wM9H4CXWFPgTMk0m8iLBk9a','STUDENT','2026-11-28 15:53:12');
+INSERT INTO `users` VALUES (1,'Meenakshi','meenakshi123@gmail.com','$2a$12$MQ4KhbQWvAlDTTaSRa2t.OEZ//Zujx6Wy/6MyB.F7hHt3cgyHYXMa','STUDENT','2026-11-28 15:52:01'),(2,'user1','user1@gmail.com','$2a$12$FfFf2EkAaOut51eOHMPx6.H8xky124wM9H4CXWFPgTMk0m8iLBk9a','STUDENT','2026-11-28 15:53:12'),(3,'Namratha','namratha@gmail.com','$2a$12$JLPmKcBAVg3EyxrWS3lvWOw7rOmKqmwvbD2foDXFsOpTTI7RZDNWe','STUDENT','2026-12-06 10:41:53');
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
 UNLOCK TABLES;
 
--- Nullable scheduling/resource links preserve the existing seeded rows.
-ALTER TABLE `roadmap_items`
-  ADD COLUMN `subject_id` int DEFAULT NULL,
-  ADD COLUMN `estimated_minutes` int DEFAULT NULL,
-  ADD KEY `idx_roadmap_items_subject_id` (`subject_id`),
-  ADD CONSTRAINT `fk_roadmap_items_subject`
-    FOREIGN KEY (`subject_id`) REFERENCES `branch_semester_subjects` (`subject_id`),
-  ADD CONSTRAINT `chk_roadmap_items_estimated_minutes`
-    CHECK (`estimated_minutes` IS NULL OR `estimated_minutes` > 0);
+--
+-- Dumping events for database 'smart_engineering_roadmap'
+--
 
-ALTER TABLE `learning_resources`
-  ADD COLUMN `skill_id` int DEFAULT NULL,
-  ADD KEY `idx_learning_resources_skill_id` (`skill_id`),
-  ADD CONSTRAINT `fk_learning_resources_skill`
-    FOREIGN KEY (`skill_id`) REFERENCES `skills` (`skill_id`);
-
+--
+-- Dumping routines for database 'smart_engineering_roadmap'
+--
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -449,4 +448,4 @@ ALTER TABLE `learning_resources`
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-30 19:16:15
+-- Dump completed on 2026-12-06 12:20:39

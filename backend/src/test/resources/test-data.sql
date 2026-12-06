@@ -20,6 +20,14 @@ VALUES (1, 'Java', 'Programming', 'Java programming.'),
        (10, 'Data Structures and Algorithms', 'Computer Science', 'Core algorithms.'),
        (13, 'Computer Networks', 'Computer Science', 'Network fundamentals.'),
        (22, 'Embedded C', 'Embedded Systems', 'Embedded programming.');
+INSERT INTO skills (skill_id, skill_name, skill_category, description)
+VALUES (3, 'Python', 'Programming', 'Python programming.'),
+       (4, 'C++', 'Programming', 'C++ programming.'),
+       (15, 'Git', 'Tools', 'Version control.'),
+       (17, 'Linux', 'Tools', 'Linux operating system.'),
+       (23, 'MATLAB', 'Engineering Software', 'Numerical computing.'),
+       (24, 'PCB Design', 'Electronics', 'Printed circuit board design.'),
+       (30, 'Problem Solving', 'Professional', 'Structured problem solving.');
 
 INSERT INTO users (user_id, name, email, password_hash, role)
 VALUES (42, 'Test Student', 'student42@example.test', '$2a$12$test-hash', 'STUDENT');

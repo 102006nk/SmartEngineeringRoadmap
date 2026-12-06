@@ -1,6 +1,7 @@
 package com.smartengineering.roadmap.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,10 +9,14 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,7 +77,11 @@ class ApiClientsTest {
             """;
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
+    private final List<String> requestBodies = new CopyOnWriteArrayList<>();
     private final List<String> authorizationHeaders = new CopyOnWriteArrayList<>();
+    private final CountDownLatch delayedUnauthorizedRequestReceived = new CountDownLatch(1);
+    private final CountDownLatch releaseDelayedUnauthorizedResponse = new CountDownLatch(1);
+    private volatile boolean noActiveRoadmap;
     private HttpServer server;
     private BackendHttpClient httpClient;
 
@@ -85,9 +94,13 @@ class ApiClientsTest {
             requests.add(method + " " + path);
             authorizationHeaders.add(Objects.toString(
                     exchange.getRequestHeaders().getFirst("Authorization"), "<none>"));
+            requestBodies.add(new String(
+                    exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             String body = "";
             int status = 200;
             if (path.equals("/api/auth/login")) {
+                body = AUTH_RESPONSE;
+            } else if (path.equals("/api/auth/register")) {
                 body = AUTH_RESPONSE;
             } else if (path.equals("/api/profile")) {
                 body = PROFILE;
@@ -104,7 +117,10 @@ class ApiClientsTest {
             } else if (path.equals("/api/careers/1/skills")) {
                 body = SKILLS;
             } else if (path.equals("/api/roadmaps/active")) {
-                body = ROADMAP;
+                body = noActiveRoadmap ? "" : ROADMAP;
+            } else if (path.equals("/api/roadmap-conflict")) {
+                status = 409;
+                body = "{\"message\":\"No subjects match the student profile.\"}";
             } else if (path.equals("/api/roadmaps/4/items")) {
                 body = ROADMAP_ITEMS;
             } else if (path.equals("/api/roadmaps")) {
@@ -127,6 +143,20 @@ class ApiClientsTest {
                 body = TASKS;
             } else if (path.equals("/api/study-schedule/generate")) {
                 body = "2";
+            } else if (path.equals("/api/delayed-unauthorized")) {
+                status = 401;
+                body = "expired";
+                delayedUnauthorizedRequestReceived.countDown();
+                try {
+                    if (!releaseDelayedUnauthorizedResponse.await(5, TimeUnit.SECONDS)) {
+                        status = 504;
+                        body = "test timed out waiting to release delayed response";
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    status = 500;
+                    body = "test interrupted";
+                }
             } else if (path.startsWith("/api/resource-progress/") || path.startsWith("/api/tasks/")) {
                 status = 204;
             } else {
@@ -162,12 +192,15 @@ class ApiClientsTest {
 
         assertEquals(7, resources.getResources(null, null, null, "trees & graphs").join().get(0).resourceId());
         resources.getResources(5, 6, "ADVANCED", "trees & graphs").join();
+        resources.getResources(5, 6, "ADVANCED", "trees & graphs", "PDF").join();
         resources.getBySkill(6).join();
         assertEquals(9, bookmarks.getBookmarks().join().get(0).progressId());
         assertEquals(1, progress.getProgress().join().size());
         assertEquals(3, progress.getCompletedCount().join());
         bookmarks.addBookmark(7).join();
         bookmarks.removeBookmark(7).join();
+        progress.setCompletionStatus(7, "NOT_STARTED").join();
+        progress.setCompletionStatus(7, "IN_PROGRESS").join();
         progress.setCompletionStatus(7, "COMPLETED").join();
         assertEquals(2, schedule.generate().join());
         assertEquals(1, schedule.getToday().join().size());
@@ -176,16 +209,21 @@ class ApiClientsTest {
         assertEquals(4, tasks.getCompletedCount().join());
         assertEquals(6, tasks.getPendingCount().join());
         tasks.updateStatus(31, "COMPLETED").join();
+        tasks.reschedule(31, LocalDate.of(2026, 12, 10), LocalTime.of(10, 0)).join();
 
         assertTrue(requests.contains("GET /api/resources?search=trees+%26+graphs"));
         assertTrue(requests.contains(
                 "GET /api/resources?subjectId=5&skillId=6&difficulty=ADVANCED&search=trees+%26+graphs"));
+        assertTrue(requests.contains(
+                "GET /api/resources?subjectId=5&skillId=6&difficulty=ADVANCED&search=trees+%26+graphs&type=PDF"));
         assertTrue(requests.contains("GET /api/resources/by-skill/6"));
         assertTrue(requests.contains("GET /api/resource-progress/bookmarks"));
         assertTrue(requests.contains("GET /api/resource-progress"));
         assertTrue(requests.contains("PUT /api/resource-progress/7/bookmark"));
         assertTrue(requests.contains("DELETE /api/resource-progress/7/bookmark"));
         assertTrue(requests.contains("PUT /api/resource-progress/7/status?status=COMPLETED"));
+        assertTrue(requests.contains("PUT /api/resource-progress/7/status?status=NOT_STARTED"));
+        assertTrue(requests.contains("PUT /api/resource-progress/7/status?status=IN_PROGRESS"));
         assertTrue(requests.contains("POST /api/study-schedule/generate"));
         assertTrue(requests.contains("GET /api/study-schedule/today"));
         assertTrue(requests.contains("GET /api/study-schedule/upcoming"));
@@ -193,6 +231,11 @@ class ApiClientsTest {
         assertTrue(requests.contains("GET /api/tasks/completed/count"));
         assertTrue(requests.contains("GET /api/tasks/pending/count"));
         assertTrue(requests.contains("PUT /api/tasks/31/status?status=COMPLETED"));
+        int rescheduleRequest = requests.indexOf("PUT /api/tasks/31/schedule");
+        assertTrue(rescheduleRequest >= 0);
+        assertTrue(requestBodies.get(rescheduleRequest).contains(
+                "\"scheduledDate\":\"2026-12-10\""));
+        assertTrue(requestBodies.get(rescheduleRequest).contains("\"startTime\":\"10:00\""));
     }
 
     @Test
@@ -205,16 +248,67 @@ class ApiClientsTest {
     }
 
     @Test
+    void displaysBackendValidationMessageInsteadOfRawErrorJson() {
+        CompletionException exception = assertThrows(CompletionException.class,
+                () -> httpClient.get("/api/roadmap-conflict", String.class).join());
+
+        BackendApiException apiException = (BackendApiException) exception.getCause();
+        assertEquals(409, apiException.getStatusCode());
+        assertTrue(apiException.getMessage().contains(
+                "No subjects match the student profile."));
+    }
+
+    @Test
     void authenticatesWithoutATokenThenAddsBearerTokenToProtectedRequests() {
         AuthApiClient authApi = new AuthApiClient(httpClient);
         StudyTasksApiClient tasksApi = new StudyTasksApiClient(httpClient);
+        ReferenceApiClient referenceApi = new ReferenceApiClient(httpClient);
 
         AuthResponse response = authApi.login("student@example.test", "password").join();
         assertEquals(42, response.userId());
         assertEquals("<none>", authorizationHeaders.get(0));
 
         assertEquals(31, tasksApi.getTasks().join().get(0).taskId());
-        assertTrue(authorizationHeaders.contains("Bearer test-jwt"));
+        assertEquals(1, referenceApi.getBranches().join().get(0).id());
+        assertEquals(5, referenceApi.getSemesters().join().get(0).id());
+        for (String request : List.of(
+                "GET /api/reference/branches", "GET /api/reference/semesters")) {
+            assertEquals("Bearer test-jwt",
+                    authorizationHeaders.get(requests.indexOf(request)));
+        }
+    }
+
+    @Test
+    void lateUnauthorizedResponseDoesNotClearANewerLoginToken() throws Exception {
+        httpClient.setBearerToken("old-jwt");
+        var oldRequest = httpClient.get("/api/delayed-unauthorized", String.class);
+        assertTrue(delayedUnauthorizedRequestReceived.await(5, TimeUnit.SECONDS));
+
+        httpClient.setBearerToken("new-jwt");
+        releaseDelayedUnauthorizedResponse.countDown();
+        CompletionException failure = assertThrows(CompletionException.class, oldRequest::join);
+        assertEquals(401, ((BackendApiException) failure.getCause()).getStatusCode());
+
+        ReferenceApiClient referenceApi = new ReferenceApiClient(httpClient);
+        referenceApi.getBranches().join();
+        assertEquals("Bearer new-jwt",
+                authorizationHeaders.get(requests.indexOf("GET /api/reference/branches")));
+    }
+
+    @Test
+    void registrationStoresTheJwtAndClearingItSignsOutTheClient() {
+        AuthApiClient authApi = new AuthApiClient(httpClient);
+        StudyTasksApiClient tasksApi = new StudyTasksApiClient(httpClient);
+
+        assertEquals(42, authApi.register(
+                "Test Student", "student@example.test", "password-123").join().userId());
+        tasksApi.getTasks().join();
+        assertEquals("Bearer test-jwt",
+                authorizationHeaders.get(authorizationHeaders.size() - 1));
+
+        httpClient.setBearerToken(null);
+        tasksApi.getTasks().join();
+        assertEquals("<none>", authorizationHeaders.get(authorizationHeaders.size() - 1));
     }
 
     @Test
@@ -255,5 +349,13 @@ class ApiClientsTest {
         assertTrue(requests.contains("GET /api/roadmaps/4/items"));
         assertTrue(requests.contains("PUT /api/roadmap-items/21/configuration"));
         assertTrue(requests.contains("PUT /api/roadmap-items/21/status?status=COMPLETED"));
+    }
+
+    @Test
+    void missingActiveRoadmapWithAnEmptyResponseIsNotReportedAsInvalidJson() {
+        noActiveRoadmap = true;
+        RoadmapApiClient roadmaps = new RoadmapApiClient(httpClient);
+
+        assertNull(roadmaps.getActiveRoadmap().join());
     }
 }

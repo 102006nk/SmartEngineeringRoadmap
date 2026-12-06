@@ -1,7 +1,10 @@
 package com.smartengineering.roadmap;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,6 +46,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -267,6 +271,7 @@ public class RoadmapApplication extends Application {
             navButton("My roadmap", "⌁"),
             navButton("Skills", "◇"),
             navButton("Resources", "▤"),
+            navButton("Bookmarks", "☆"),
             navButton("Study progress", "◷")
         );
 
@@ -400,6 +405,7 @@ public class RoadmapApplication extends Application {
             case "My roadmap" -> roadmapPage();
             case "Skills" -> skillsPage();
             case "Resources" -> resourcesPage();
+            case "Bookmarks" -> bookmarksPage();
             case "Study progress" -> progressPage();
             default -> dashboardPage();
         };
@@ -420,6 +426,7 @@ public class RoadmapApplication extends Application {
                 loadRoadmapItems();
             }
             case "Resources" -> loadResources();
+            case "Bookmarks" -> loadBookmarksPage();
             case "Skills" -> loadSkillsData();
             case "Study progress" -> loadProgressData();
             default -> {
@@ -485,7 +492,9 @@ public class RoadmapApplication extends Application {
         }
         if (cause instanceof BackendApiException apiException) {
             if (apiException.getStatusCode() == 401) {
-                return "The session token was rejected or expired. Choose Sign out in the sidebar, then sign in again.";
+                return "The backend rejected the JWT sent with this request (HTTP 401). "
+                        + "If the token has expired, sign out and sign in again. "
+                        + apiException.getMessage();
             }
             if (apiException.getStatusCode() == 503) {
                 return "Backend requires an authenticated student profile: " + apiException.getMessage();
@@ -733,7 +742,8 @@ public class RoadmapApplication extends Application {
         resourceSearch.setPromptText("Search backend resources...");
         resourceSearch.getStyleClass().add("resource-search");
         resourceType = new ComboBox<>();
-        resourceType.getItems().addAll("All types", "Course", "Video", "Documentation", "Practice");
+        resourceType.getItems().addAll(
+                "All types", "VIDEO", "PDF", "BOOK", "WEBSITE", "COURSE", "DOCUMENTATION");
         resourceType.setValue("All types");
         resourceType.setPrefWidth(180);
         resourceSubject = new ComboBox<>();
@@ -772,6 +782,16 @@ public class RoadmapApplication extends Application {
         return nodes;
     }
 
+    private List<javafx.scene.Node> bookmarksPage() {
+        List<javafx.scene.Node> nodes = new ArrayList<>();
+        nodes.add(pageIntro("Your saved learning resources",
+                "Bookmarks are loaded from your student-specific resource progress."));
+        resourceList = new VBox(12);
+        resourceList.setId("bookmark-list");
+        nodes.add(resourceList);
+        return nodes;
+    }
+
     private List<javafx.scene.Node> progressPage() {
         List<javafx.scene.Node> nodes = new ArrayList<>();
         nodes.add(pageIntro("Small consistent steps add up",
@@ -807,7 +827,7 @@ public class RoadmapApplication extends Application {
     }
 
     private void renderResourceList() {
-        if (pageContent == null || !currentPage.equals("Resources") || resourceList == null) {
+        if (pageContent == null || !isResourceScreen() || resourceList == null) {
             return;
         }
         resourceList.getChildren().clear();
@@ -817,10 +837,10 @@ public class RoadmapApplication extends Application {
     }
 
     private void renderResources(List<LearningResourceDto> resources) {
-        if (resourceList == null || !currentPage.equals("Resources")) {
+        if (resourceList == null || !isResourceScreen()) {
             return;
         }
-        String selectedType = resourceType.getValue();
+        String selectedType = resourceType == null ? "All types" : resourceType.getValue();
         List<LearningResourceDto> filtered = resources.stream()
                 .filter(resource -> selectedType == null || selectedType.equals("All types")
                         || displayResourceType(resource.resourceType()).equalsIgnoreCase(selectedType))
@@ -840,12 +860,15 @@ public class RoadmapApplication extends Application {
             VBox details = new VBox(6,
                 new Label(resource.resourceTitle()),
                 new Label(resource.description() == null ? "" : resource.description()),
+                new Label(resource.resourceUrl() == null ? "URL not available" : resource.resourceUrl()),
                 new Label(resource.resourceType() + "  ·  " + difficultyLabel(resource.difficulty())
                         + "  ·  " + subjectLabel(resource.subjectId())));
             details.getChildren().get(0).getStyleClass().add("body-strong");
             details.getChildren().get(1).getStyleClass().add("body-muted");
             ((Label) details.getChildren().get(1)).setWrapText(true);
             details.getChildren().get(2).getStyleClass().add("resource-meta");
+            ((Label) details.getChildren().get(2)).setWrapText(true);
+            details.getChildren().get(3).getStyleClass().add("resource-meta");
             HBox.setHgrow(details, Priority.ALWAYS);
             VBox info = new VBox(6, chip(resource.verified() ? "VERIFIED" : "RESOURCE", "chip-neutral"),
                     new Label(resource.skillId() == null ? "Skill not assigned" : "Skill #" + resource.skillId()));
@@ -853,13 +876,18 @@ public class RoadmapApplication extends Application {
             info.getChildren().get(1).getStyleClass().add("body-muted");
             Button bookmark = textButton(bookmarkedResourceIds.contains(resource.resourceId()) ? "Saved" : "Bookmark");
             bookmark.setOnAction(event -> toggleBookmark(resource.resourceId()));
-            Button markComplete = textButton(resourceStatuses.getOrDefault(resource.resourceId(), "").equals("COMPLETED")
-                    ? "Completed ✓" : "Mark complete");
-            markComplete.setOnAction(event -> updateResourceStatus(resource.resourceId(), "COMPLETED"));
+            ComboBox<String> status = new ComboBox<>();
+            status.getItems().setAll("NOT_STARTED", "IN_PROGRESS", "COMPLETED");
+            String savedStatus = resourceStatuses.getOrDefault(
+                    resource.resourceId(), "NOT_STARTED");
+            status.setValue(status.getItems().contains(savedStatus)
+                    ? savedStatus : "NOT_STARTED");
+            status.setOnAction(event -> updateResourceStatus(
+                    resource.resourceId(), status.getValue()));
             Button open = primaryButton("Open");
             open.setDisable(resource.resourceUrl() == null || resource.resourceUrl().isBlank());
             open.setOnAction(event -> getHostServices().showDocument(resource.resourceUrl()));
-            VBox actions = new VBox(3, bookmark, markComplete, open);
+            VBox actions = new VBox(3, bookmark, status, open);
             actions.setAlignment(Pos.CENTER_RIGHT);
             row.getChildren().addAll(icon, details, info, actions);
             row.getStyleClass().add("resource-row");
@@ -955,7 +983,7 @@ public class RoadmapApplication extends Application {
             }
             populateTasks(roadmapTaskList, tasks, true);
             if (tasks.isEmpty()) {
-                showNotice("No upcoming tasks were returned. A real authenticated profile and active roadmap are required.", false);
+                showNotice("No upcoming tasks yet. Create an active roadmap and generate its study schedule.", false);
             }
         }));
     }
@@ -1005,10 +1033,8 @@ public class RoadmapApplication extends Application {
             default -> null;
         };
         String type = switch (resourceType == null ? "All types" : resourceType.getValue()) {
-            case "Course" -> "COURSE";
-            case "Video" -> "VIDEO";
-            case "Documentation" -> "DOCUMENTATION";
-            case "Practice" -> "PRACTICE";
+            case "VIDEO", "PDF", "BOOK", "WEBSITE", "COURSE", "DOCUMENTATION" ->
+                    resourceType.getValue();
             default -> null;
         };
         learningResourcesApi.getResources(subjectId, resourceSkillId, difficulty, query, type)
@@ -1060,7 +1086,7 @@ public class RoadmapApplication extends Application {
 
     private void loadResourceProgressState(List<LearningResourceDto> resources) {
         bookmarksApi.getBookmarks().whenComplete((bookmarks, error) -> Platform.runLater(() -> {
-            if (!currentPage.equals("Resources")) {
+            if (!isResourceScreen()) {
                 return;
             }
             if (error != null) {
@@ -1075,7 +1101,7 @@ public class RoadmapApplication extends Application {
             renderResources(resources);
         }));
         resourceProgressApi.getProgress().whenComplete((progress, error) -> Platform.runLater(() -> {
-            if (!currentPage.equals("Resources")) {
+            if (!isResourceScreen()) {
                 return;
             }
             if (error != null) {
@@ -1090,12 +1116,84 @@ public class RoadmapApplication extends Application {
         }));
     }
 
+    private void loadBookmarksPage() {
+        if (resourceList == null || !currentPage.equals("Bookmarks")) {
+            return;
+        }
+        renderResourceList();
+        bookmarksApi.getBookmarks().whenComplete((bookmarks, bookmarkError) ->
+                Platform.runLater(() -> {
+                    if (!currentPage.equals("Bookmarks")) {
+                        return;
+                    }
+                    if (bookmarkError != null) {
+                        resourceList.getChildren().setAll(unavailableCard(
+                                "Bookmarks could not be loaded", errorMessage(bookmarkError)));
+                        return;
+                    }
+                    bookmarkedResourceIds = bookmarks.stream()
+                            .filter(StudentResourceProgressDto::bookmarked)
+                            .map(StudentResourceProgressDto::resourceId)
+                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    if (bookmarkedResourceIds.isEmpty()) {
+                        resourceList.getChildren().setAll(unavailableCard(
+                                "No saved resources yet",
+                                "Bookmark a resource from the Learning resources page."));
+                        return;
+                    }
+                    learningResourcesApi.getResources(null, null, null, null)
+                            .whenComplete((resources, resourceError) ->
+                                    Platform.runLater(() -> {
+                                        if (!currentPage.equals("Bookmarks")) {
+                                            return;
+                                        }
+                                        if (resourceError != null) {
+                                            resourceList.getChildren().setAll(unavailableCard(
+                                                    "Saved resource details could not be loaded",
+                                                    errorMessage(resourceError)));
+                                            return;
+                                        }
+                                        resourceProgressApi.getProgress()
+                                                .whenComplete((progress, progressError) ->
+                                                        Platform.runLater(() -> {
+                                                            if (!currentPage.equals("Bookmarks")) {
+                                                                return;
+                                                            }
+                                                            if (progressError != null) {
+                                                                showNotice("Saved resources loaded, "
+                                                                        + "but progress could not be "
+                                                                        + "refreshed. "
+                                                                        + errorMessage(progressError),
+                                                                        true);
+                                                            } else {
+                                                                Map<Integer, String> statuses =
+                                                                        new HashMap<>();
+                                                                progress.forEach(item -> statuses.put(
+                                                                        item.resourceId(),
+                                                                        item.completionStatus()));
+                                                                resourceStatuses = Map.copyOf(statuses);
+                                                            }
+                                                            renderResources(resources.stream()
+                                                                    .filter(resource ->
+                                                                            bookmarkedResourceIds
+                                                                                    .contains(resource
+                                                                                            .resourceId()))
+                                                                    .toList());
+                                                        }));
+                                    }));
+                }));
+    }
+
+    private boolean isResourceScreen() {
+        return currentPage.equals("Resources") || currentPage.equals("Bookmarks");
+    }
+
     private void toggleBookmark(int resourceId) {
         CompletableFuture<Void> request = bookmarkedResourceIds.contains(resourceId)
                 ? bookmarksApi.removeBookmark(resourceId)
                 : bookmarksApi.addBookmark(resourceId);
         request.whenComplete((ignored, error) -> Platform.runLater(() -> {
-            if (!currentPage.equals("Resources")) {
+            if (!isResourceScreen()) {
                 return;
             }
             if (error != null) {
@@ -1104,7 +1202,7 @@ public class RoadmapApplication extends Application {
             }
             showNotice("Bookmark updated.", false);
             bookmarksApi.getBookmarks().whenComplete((bookmarks, refreshError) -> Platform.runLater(() -> {
-                if (!currentPage.equals("Resources")) {
+                if (!isResourceScreen()) {
                     return;
                 }
                 if (refreshError != null) {
@@ -1116,7 +1214,11 @@ public class RoadmapApplication extends Application {
                         .filter(StudentResourceProgressDto::bookmarked)
                         .map(StudentResourceProgressDto::resourceId)
                         .collect(java.util.stream.Collectors.toUnmodifiableSet());
-                loadResources();
+                if (currentPage.equals("Bookmarks")) {
+                    loadBookmarksPage();
+                } else {
+                    loadResources();
+                }
             }));
         }));
     }
@@ -1124,7 +1226,7 @@ public class RoadmapApplication extends Application {
     private void updateResourceStatus(int resourceId, String status) {
         resourceProgressApi.setCompletionStatus(resourceId, status)
                 .whenComplete((ignored, error) -> Platform.runLater(() -> {
-                    if (!currentPage.equals("Resources")) {
+                    if (!isResourceScreen()) {
                         return;
                     }
                     if (error != null) {
@@ -1132,7 +1234,11 @@ public class RoadmapApplication extends Application {
                         return;
                     }
                     showNotice("Resource status saved.", false);
-                    loadResources();
+                    if (currentPage.equals("Bookmarks")) {
+                        loadBookmarksPage();
+                    } else {
+                        loadResources();
+                    }
                 }));
     }
 
@@ -1151,14 +1257,14 @@ public class RoadmapApplication extends Application {
         }));
     }
 
-    private void updateTaskStatus(StudyTaskDto task) {
-        studyTasksApi.updateStatus(task.taskId(), "COMPLETED")
+    private void updateTaskStatus(StudyTaskDto task, String newStatus) {
+        studyTasksApi.updateStatus(task.taskId(), newStatus)
                 .whenComplete((ignored, error) -> Platform.runLater(() -> {
                     if (error != null) {
                         showNotice("Task status update failed. " + errorMessage(error), true);
                         return;
                     }
-                    showNotice("Task marked completed in the backend.", false);
+                    showNotice("Task status saved as " + newStatus + ".", false);
                     if (currentPage.equals("Study progress")) {
                         loadProgressData();
                     } else if (currentPage.equals("My roadmap")) {
@@ -1168,6 +1274,54 @@ public class RoadmapApplication extends Application {
                         loadDashboardData();
                     }
                 }));
+    }
+
+    private void rescheduleTask(StudyTaskDto task) {
+        DatePicker scheduledDate = new DatePicker(task.scheduledDate() == null
+                ? LocalDate.now() : LocalDate.parse(task.scheduledDate()));
+        TextField startTime = new TextField(task.startTime() == null
+                ? "09:00" : task.startTime().substring(0, Math.min(5, task.startTime().length())));
+        startTime.setPromptText("HH:mm");
+        GridPane form = new GridPane();
+        form.setHgap(10);
+        form.setVgap(10);
+        form.addRow(0, new Label("New date"), scheduledDate);
+        form.addRow(1, new Label("Start time"), startTime);
+
+        ButtonType save = new ButtonType("Save schedule", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(shell.getScene().getWindow());
+        dialog.setTitle("Reschedule pending task");
+        dialog.setHeaderText(task.taskTitle());
+        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) != save) {
+            return;
+        }
+
+        try {
+            LocalDate newDate = scheduledDate.getValue();
+            LocalTime newStartTime = LocalTime.parse(startTime.getText().trim());
+            if (newDate == null || newDate.isBefore(LocalDate.now())) {
+                showNotice("Choose today or a future date.", true);
+                return;
+            }
+            studyTasksApi.reschedule(task.taskId(), newDate, newStartTime)
+                    .whenComplete((ignored, error) -> Platform.runLater(() -> {
+                        if (error != null) {
+                            showNotice("Task rescheduling failed. " + errorMessage(error), true);
+                            return;
+                        }
+                        showNotice("Pending task rescheduled.", false);
+                        if (currentPage.equals("Study progress")) {
+                            loadProgressData();
+                        } else if (currentPage.equals("My roadmap")) {
+                            loadRoadmapTasks();
+                        }
+                    }));
+        } catch (java.time.format.DateTimeParseException exception) {
+            showNotice("Enter the start time in HH:mm format.", true);
+        }
     }
 
     private void loadProfileData() {
@@ -1250,9 +1404,11 @@ public class RoadmapApplication extends Application {
             return;
         }
         try {
-            double dailyHours = Double.parseDouble(hours.getText().trim());
-            if (dailyHours <= 0 || dailyHours > 24) {
-                showNotice("Daily study hours must be greater than 0 and no more than 24.", true);
+            java.math.BigDecimal dailyHours =
+                    new java.math.BigDecimal(hours.getText().trim()).stripTrailingZeros();
+            if (dailyHours.compareTo(new java.math.BigDecimal("0.25")) < 0
+                    || dailyHours.compareTo(java.math.BigDecimal.valueOf(24)) > 0) {
+                showNotice("Daily study hours must be between 0.25 and 24.", true);
                 return;
             }
             Map<String, Object> request = new HashMap<>();
@@ -1261,7 +1417,7 @@ public class RoadmapApplication extends Application {
             request.put("interests", interests.getText());
             request.put("existingSkills", existingSkills.getText());
             request.put("careerGoal", careerGoal.getText());
-            request.put("dailyStudyHours", java.math.BigDecimal.valueOf(dailyHours));
+            request.put("dailyStudyHours", dailyHours);
             profileApi.saveProfile(request).whenComplete((profile, error) ->
                     Platform.runLater(() -> {
                         if (error != null) {
@@ -1312,15 +1468,89 @@ public class RoadmapApplication extends Application {
         if (skills == null) {
             return;
         }
-        careerApi.getRequiredSkills(career.careerId()).whenComplete((required, error) ->
+        CompletableFuture<List<SkillOption>> requiredRequest =
+                careerApi.getRequiredSkills(career.careerId());
+        requiredRequest.whenComplete((required, error) ->
                 Platform.runLater(() -> {
                     if (error != null) {
                         showNotice("Career skills could not be loaded. " + errorMessage(error), true);
-                    } else {
-                        skills.getItems().setAll(required.stream()
-                                .map(SkillOption::skillName).toList());
+                        return;
                     }
+                    CompletableFuture<StudentProfileDto> profileRequest = profileApi.getProfile();
+                    CompletableFuture<List<StudentSkillDto>> studentSkillsRequest =
+                            profileApi.getStudentSkills();
+                    CompletableFuture.allOf(profileRequest, studentSkillsRequest)
+                            .whenComplete((ignored, profileError) -> Platform.runLater(() -> {
+                                if (profileError != null) {
+                                    if (isSelectedCareer(career.careerId())) {
+                                        skills.getItems().setAll(required.stream()
+                                                .map(skill -> skill.skillName()
+                                                        + " — status unavailable").toList());
+                                        showNotice("Existing skills could not be loaded. "
+                                                + errorMessage(profileError), true);
+                                    }
+                                    return;
+                                }
+                                if (!isSelectedCareer(career.careerId())) {
+                                    return;
+                                }
+                                StudentProfileDto profile = profileRequest.join();
+                                Set<String> profileSkills = profile == null
+                                        ? Set.of()
+                                        : parseProfileSkills(profile.existingSkills());
+                                Set<Integer> masteredSkillIds = new HashSet<>();
+                                for (StudentSkillDto studentSkill : studentSkillsRequest.join()) {
+                                    if ("COMPLETED".equals(studentSkill.learningStatus())
+                                            || "ADVANCED".equals(studentSkill.proficiency())) {
+                                        masteredSkillIds.add(studentSkill.skillId());
+                                    }
+                                }
+                                skills.getItems().setAll(required.stream()
+                                        .map(skill -> skill.skillName()
+                                                + (masteredSkillIds.contains(skill.skillId())
+                                                || profileSkills.contains(
+                                                        normalizeSkillName(skill.skillName()))
+                                                ? " — already mastered" : " — missing"))
+                                        .toList());
+                            }));
                 }));
+    }
+
+    private boolean isSelectedCareer(int careerId) {
+        @SuppressWarnings("unchecked")
+        ListView<CareerDto> careers =
+                (ListView<CareerDto>) pageContent.lookup("#career-list");
+        return careers != null
+                && careers.getSelectionModel().getSelectedItem() != null
+                && careers.getSelectionModel().getSelectedItem().careerId() == careerId;
+    }
+
+    private Set<String> parseProfileSkills(String value) {
+        if (value == null || value.isBlank()) {
+            return Set.of();
+        }
+        Set<String> skills = new HashSet<>();
+        for (String skill : value.split("[,;|\\r\\n]+")) {
+            String normalized = normalizeSkillName(skill);
+            if (!normalized.isBlank()) {
+                skills.add(normalized);
+            }
+        }
+        return skills;
+    }
+
+    private String normalizeSkillName(String value) {
+        String normalized = value == null ? "" : value.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9+#]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+        return switch (normalized) {
+            case "cpp", "c plus plus" -> "c++";
+            case "js" -> "javascript";
+            case "dsa", "algorithms", "data structures" ->
+                    "data structures and algorithms";
+            default -> normalized;
+        };
     }
 
     private void generateCareerRoadmap() {
@@ -1534,21 +1764,41 @@ public class RoadmapApplication extends Application {
         for (StudyTaskDto task : tasks) {
             HBox row = new HBox(12);
             row.setAlignment(Pos.CENTER_LEFT);
-            String dateTime = (task.scheduledDate() == null ? "" : task.scheduledDate() + "  ")
-                    + (task.startTime() == null ? "Time TBD" : task.startTime().substring(0, Math.min(5, task.startTime().length())));
+            String dateTime = (task.scheduledDate() == null ? "Date TBD" : task.scheduledDate())
+                    + "  "
+                    + (task.startTime() == null ? "Time TBD"
+                            : task.startTime().substring(0,
+                                    Math.min(5, task.startTime().length())))
+                    + " – "
+                    + (task.endTime() == null ? "Time TBD"
+                            : task.endTime().substring(0,
+                                    Math.min(5, task.endTime().length())));
             Label time = new Label(dateTime);
             time.getStyleClass().add("task-time");
+            String duration = task.estimatedMinutes() == null
+                    ? "Duration not set" : task.estimatedMinutes() + " minutes";
+            String priority = task.priority() == null ? "Priority not set" : task.priority();
             VBox details = new VBox(4,
                     new Label(task.taskTitle()),
-                    new Label(task.description() == null ? "" : task.description()));
+                    new Label(task.description() == null ? "" : task.description()),
+                    new Label(duration + "  ·  " + priority));
             details.getChildren().get(0).getStyleClass().add("body-strong");
             details.getChildren().get(1).getStyleClass().add("body-muted");
+            details.getChildren().get(2).getStyleClass().add("resource-meta");
             HBox.setHgrow(details, Priority.ALWAYS);
             Label status = chip(task.status() == null ? "UNKNOWN" : task.status(), "chip-neutral");
             row.getChildren().addAll(taskMarker(index++), time, details, status);
             if (allowUpdates && task.status() != null && !task.status().equalsIgnoreCase("COMPLETED")) {
+                if (task.status().equalsIgnoreCase("PENDING")) {
+                    Button start = textButton("Start task");
+                    start.setOnAction(event -> updateTaskStatus(task, "IN_PROGRESS"));
+                    row.getChildren().add(start);
+                    Button reschedule = textButton("Reschedule");
+                    reschedule.setOnAction(event -> rescheduleTask(task));
+                    row.getChildren().add(reschedule);
+                }
                 Button complete = textButton("Mark complete");
-                complete.setOnAction(event -> updateTaskStatus(task));
+                complete.setOnAction(event -> updateTaskStatus(task, "COMPLETED"));
                 row.getChildren().add(complete);
             }
             row.getStyleClass().add("subject-row");
@@ -1598,10 +1848,8 @@ public class RoadmapApplication extends Application {
             return "Other";
         }
         return switch (value.trim().toUpperCase(Locale.ROOT)) {
-            case "COURSE" -> "Course";
-            case "VIDEO" -> "Video";
-            case "BOOK", "DOC", "DOCUMENTATION" -> "Documentation";
-            case "PRACTICE", "EXERCISE" -> "Practice";
+            case "VIDEO", "PDF", "BOOK", "WEBSITE", "COURSE", "DOCUMENTATION" ->
+                    value.trim().toUpperCase(Locale.ROOT);
             default -> "Other";
         };
     }

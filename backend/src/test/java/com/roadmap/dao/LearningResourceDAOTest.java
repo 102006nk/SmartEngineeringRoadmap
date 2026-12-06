@@ -10,8 +10,10 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.roadmap.model.LearningResource;
+import com.roadmap.service.LearningResourceService;
 
 class LearningResourceDAOTest {
     private JdbcTemplate jdbcTemplate;
@@ -51,6 +53,17 @@ class LearningResourceDAOTest {
 
         assertEquals(1, resources.size());
         assertEquals(2, resources.get(0).getResourceId());
+    }
+
+    @Test
+    void filtersByDatabaseResourceTypeAndRejectsInventedTypes() {
+        LearningResourceService service = new LearningResourceService(learningResourceDAO);
+
+        assertEquals(3, service.filterResources(null, null, null, null, "book")
+                .get(0).getResourceId());
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.filterResources(null, null, null, null, "PRACTICE"));
+        assertEquals(400, exception.getStatusCode().value());
     }
 
     @Test

@@ -3,6 +3,8 @@ package com.roadmap.integration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +97,72 @@ class StudySchedulingIntegrationTest {
         assertEquals("Student daily study hours must be greater than 0 and no more than 24",
                 exception.getReason());
         assertEquals(0, studySchedulerService.getTasksByUserId(42).size());
+    }
+
+    @Test
+    void reschedulesPendingTaskAndKeepsItsDurationAndStatus() {
+        int taskId = insertTask(
+                "Review roadmap", LocalDate.now(), LocalTime.of(9, 0), 45);
+        LocalDate newDate = LocalDate.now().plusDays(1);
+
+        studySchedulerService.reschedulePendingTask(
+                taskId, 42, newDate, LocalTime.of(10, 0));
+
+        StudyTask task = studySchedulerService.getTasksByUserId(42).get(0);
+        assertEquals(newDate, task.getScheduledDate());
+        assertEquals(LocalTime.of(10, 0), task.getStartTime());
+        assertEquals(LocalTime.of(10, 45), task.getEndTime());
+        assertEquals(45, task.getEstimatedMinutes());
+        assertEquals("PENDING", task.getStatus());
+    }
+
+    @Test
+    void rejectsReschedulingIntoAConflictingOrOverLimitDay() {
+        LocalDate newDate = LocalDate.now().plusDays(1);
+        insertTask("Existing one", newDate, LocalTime.of(9, 0), 45);
+        int conflictingTask = insertTask(
+                "Conflicting task", LocalDate.now(), LocalTime.of(9, 0), 45);
+
+        ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                () -> studySchedulerService.reschedulePendingTask(
+                        conflictingTask, 42, newDate, LocalTime.of(9, 30)));
+        assertEquals(409, conflict.getStatusCode().value());
+
+        insertTask("Existing two", newDate, LocalTime.of(10, 0), 45);
+        insertTask("Existing three", newDate, LocalTime.of(11, 0), 45);
+        int overLimitTask = insertTask(
+                "Over limit", LocalDate.now(), LocalTime.of(9, 0), 45);
+        ResponseStatusException overLimit = assertThrows(ResponseStatusException.class,
+                () -> studySchedulerService.reschedulePendingTask(
+                        overLimitTask, 42, newDate, LocalTime.of(12, 0)));
+        assertEquals(409, overLimit.getStatusCode().value());
+    }
+
+    @Test
+    void completedTasksCannotBeResetToPending() {
+        int taskId = insertTask(
+                "Completed task", LocalDate.now(), LocalTime.of(9, 0), 45);
+        studySchedulerService.updateTaskStatus(taskId, 42, "COMPLETED");
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> studySchedulerService.updateTaskStatus(taskId, 42, "PENDING"));
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals("COMPLETED", studySchedulerService.getTasksByUserId(42).get(0).getStatus());
+    }
+
+    private int insertTask(String title, LocalDate scheduledDate, LocalTime startTime, int minutes) {
+        jdbcTemplate.update("""
+                INSERT INTO study_tasks
+                    (user_id, roadmap_id, roadmap_item_id, subject_id, task_title,
+                     description, scheduled_date, start_time, end_time, estimated_minutes,
+                     priority, status)
+                VALUES (42, 7, 1, 1, ?, ?, ?, ?, ?, ?, 'HIGH', 'PENDING')
+                """, title, title, java.sql.Date.valueOf(scheduledDate),
+                java.sql.Time.valueOf(startTime),
+                java.sql.Time.valueOf(startTime.plusMinutes(minutes)), minutes);
+        return jdbcTemplate.queryForObject(
+                "SELECT MAX(task_id) FROM study_tasks WHERE user_id = 42", Integer.class);
     }
 
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)

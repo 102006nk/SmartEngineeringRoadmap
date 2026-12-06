@@ -1,9 +1,11 @@
 package com.roadmap.api.auth;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -94,6 +96,105 @@ class AuthenticationIntegrationTest {
                                 {"name":"Valid Name","email":"short-password@example.test","password":"short"}
                                 """))
                 .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Valid Name","email":"not-an-email","password":"password-123"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createsAndUpdatesAProfileForTheAuthenticatedStudent() throws Exception {
+        String token = registerAndGetToken("profile.student@example.test");
+        int userId = userIdFor("profile.student@example.test");
+
+        mockMvc.perform(put("/api/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"branchId":1,"semesterId":5,"interests":"robotics",
+                                 "existingSkills":"C++, Python","careerGoal":"Robotics Engineer",
+                                 "dailyStudyHours":1.50}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId))
+                .andExpect(jsonPath("$.branchId").value(1))
+                .andExpect(jsonPath("$.careerGoal").value("Robotics Engineer"))
+                .andExpect(jsonPath("$.dailyStudyHours").value(1.50));
+
+        mockMvc.perform(put("/api/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"branchId":1,"semesterId":6,"interests":"embedded",
+                                 "existingSkills":"C","careerGoal":"Embedded Engineer",
+                                 "dailyStudyHours":2}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId))
+                .andExpect(jsonPath("$.semesterId").value(6))
+                .andExpect(jsonPath("$.existingSkills").value("C"))
+                .andExpect(jsonPath("$.dailyStudyHours").value(2));
+
+        mockMvc.perform(put("/api/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"branchId":1,"semesterId":5,"interests":"robotics",
+                                 "existingSkills":"","careerGoal":"Robotics Engineer",
+                                 "dailyStudyHours":0.10}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"branchId":999,"semesterId":5,"interests":"",
+                                 "existingSkills":"","careerGoal":"Engineer",
+                                 "dailyStudyHours":1.00}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertEquals(6, jdbcTemplate.queryForObject(
+                "SELECT semester_id FROM student_profiles WHERE user_id = ?",
+                Integer.class, userId));
+    }
+
+    @Test
+    void authenticatesAdminsAndRestrictsAdminRoutesByRole() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO users (name, email, password_hash, role)
+                VALUES (?, ?, ?, 'ADMIN')
+                """, "Roadmap Admin", "admin@example.test",
+                PasswordUtil.hashPassword("admin-password"));
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"ADMIN@example.test","password":"admin-password"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andReturn();
+
+        String adminToken = objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("token").asText();
+        String studentToken = "Bearer " + jwtService.issueToken(
+                42, "student42@example.test", "STUDENT");
+        String request = "{\"skillId\":1,\"subjectId\":1}";
+        mockMvc.perform(put("/api/admin/resources/1/mapping")
+                        .header("Authorization", studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/admin/resources/1/mapping")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -119,10 +220,60 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
+    void studentJwtCanLoadBranchAndSemesterOptions() throws Exception {
+        mockMvc.perform(get("/api/reference/branches"))
+                .andExpect(status().isUnauthorized());
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"student42@example.test","password":"student-password"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = "Bearer " + objectMapper.readTree(
+                login.getResponse().getContentAsString()).get("token").asText();
+
+        MvcResult branches = mockMvc.perform(get("/api/reference/branches")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$..id").value(
+                        org.hamcrest.Matchers.containsInAnyOrder(1, 2)))
+                .andReturn();
+        JsonNode branchOptions = objectMapper.readTree(
+                branches.getResponse().getContentAsString());
+        assertTrue(java.util.stream.StreamSupport.stream(
+                        branchOptions.spliterator(), false)
+                .anyMatch(option -> option.get("id").asInt() == 1
+                        && option.get("name").asText().equals("Computer Engineering")));
+
+        MvcResult semesters = mockMvc.perform(get("/api/reference/semesters")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$..id").value(
+                        org.hamcrest.Matchers.containsInAnyOrder(5, 6)))
+                .andReturn();
+        JsonNode semesterOptions = objectMapper.readTree(
+                semesters.getResponse().getContentAsString());
+        assertTrue(java.util.stream.StreamSupport.stream(
+                        semesterOptions.spliterator(), false)
+                .anyMatch(option -> option.get("id").asInt() == 5
+                        && option.get("name").asText().equals("Semester 5")));
+    }
+
+    @Test
     void rejectsAnonymousRequestsAndScopesTasksAndBookmarksToAuthenticatedUser()
             throws Exception {
         mockMvc.perform(get("/api/resources"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/resources")
+                        .header("Authorization", "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/resources")
+                        .header("Authorization", "bEaReR "
+                                + jwtService.issueToken(42, "student42@example.test", "STUDENT")))
+                .andExpect(status().isOk());
 
         String firstToken = registerAndGetToken("first@example.test");
         String secondToken = registerAndGetToken("second@example.test");

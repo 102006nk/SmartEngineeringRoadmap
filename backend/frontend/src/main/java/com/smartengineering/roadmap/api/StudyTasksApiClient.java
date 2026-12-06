@@ -1,5 +1,7 @@
 package com.smartengineering.roadmap.api;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -30,5 +32,13 @@ public final class StudyTasksApiClient {
     public CompletableFuture<Void> updateStatus(int taskId, String status) {
         String query = BackendHttpClient.query(Map.of("status", status));
         return httpClient.put("/api/tasks/" + taskId + "/status" + query);
+    }
+
+    public CompletableFuture<Void> reschedule(
+            int taskId, LocalDate scheduledDate, LocalTime startTime) {
+        return httpClient.putJson("/api/tasks/" + taskId + "/schedule",
+                Map.of("scheduledDate", scheduledDate.toString(),
+                        "startTime", startTime.toString()),
+                Void.class);
     }
 }

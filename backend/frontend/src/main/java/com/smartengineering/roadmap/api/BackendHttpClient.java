@@ -7,11 +7,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 public final class BackendHttpClient {
@@ -20,7 +23,7 @@ public final class BackendHttpClient {
     private final URI baseUri;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
-    private volatile String bearerToken;
+    private final AtomicReference<String> bearerToken = new AtomicReference<>();
 
     public BackendHttpClient(URI baseUri) {
         String normalizedBase = baseUri.toString().endsWith("/") ? baseUri.toString() : baseUri + "/";
@@ -43,7 +46,7 @@ public final class BackendHttpClient {
     }
 
     public void setBearerToken(String token) {
-        bearerToken = token == null || token.isBlank() ? null : token;
+        bearerToken.set(token == null || token.isBlank() ? null : token);
     }
 
     public <T> java.util.concurrent.CompletableFuture<T> get(String path, TypeReference<T> responseType) {
@@ -52,6 +55,12 @@ public final class BackendHttpClient {
 
     public <T> java.util.concurrent.CompletableFuture<T> get(String path, Class<T> responseType) {
         return request(build(path).GET().build()).thenApply(body -> read(body, responseType));
+    }
+
+    public <T> java.util.concurrent.CompletableFuture<T> getNullable(
+            String path, Class<T> responseType) {
+        return request(build(path).GET().build()).thenApply(body ->
+                body == null || body.isBlank() ? null : read(body, responseType));
     }
 
     public java.util.concurrent.CompletableFuture<Void> put(String path) {
@@ -111,7 +120,7 @@ public final class BackendHttpClient {
         HttpRequest.Builder builder = HttpRequest.newBuilder(baseUri.resolve(path))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json");
-        String token = bearerToken;
+        String token = bearerToken.get();
         if (token != null && !path.startsWith("/api/auth/")) {
             builder.header("Authorization", "Bearer " + token);
         }
@@ -119,13 +128,17 @@ public final class BackendHttpClient {
     }
 
     private java.util.concurrent.CompletableFuture<String> request(HttpRequest request) {
+        String requestToken = request.headers().firstValue("Authorization")
+                .filter(value -> value.regionMatches(true, 0, "Bearer ", 0, 7))
+                .map(value -> value.substring("Bearer ".length()).trim())
+                .orElse(null);
         return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                        if (response.statusCode() == 401) {
-                            bearerToken = null;
+                        if (response.statusCode() == 401 && requestToken != null) {
+                            bearerToken.compareAndSet(requestToken, null);
                         }
-                        String detail = response.body() == null ? "" : response.body().strip();
+                        String detail = errorDetail(response.body());
                         if (detail.length() > 240) {
                             detail = detail.substring(0, 240);
                         }
@@ -135,6 +148,27 @@ public final class BackendHttpClient {
                     }
                     return response.body();
                 });
+    }
+
+    private String errorDetail(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        String responseBody = body.strip();
+        try {
+            JsonNode error = objectMapper.readTree(responseBody);
+            if (error != null && error.isObject()) {
+                for (String field : List.of("message", "detail")) {
+                    JsonNode detail = error.get(field);
+                    if (detail != null && detail.isTextual() && !detail.asText().isBlank()) {
+                        return detail.asText();
+                    }
+                }
+            }
+        } catch (JsonProcessingException exception) {
+            return responseBody;
+        }
+        return responseBody;
     }
 
     private <T> T read(String body, TypeReference<T> responseType) {

@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -67,6 +68,13 @@ class WorkflowIntegrationTest {
                 SET status = 'PENDING', subject_id = NULL, estimated_minutes = NULL
                 WHERE item_id = 1
                 """);
+        jdbcTemplate.update("""
+                UPDATE learning_resources
+                SET subject_id = 1, skill_id = 10, resource_type = 'COURSE',
+                    difficulty = 'INTERMEDIATE', resource_title = 'Algorithms course',
+                    description = 'Algorithm study resource.'
+                WHERE resource_id = 1
+                """);
     }
 
     @Test
@@ -106,7 +114,7 @@ class WorkflowIntegrationTest {
         MvcResult itemsResponse = mockMvc.perform(get("/api/roadmaps/" + roadmapId + "/items")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andReturn();
         JsonNode items = objectMapper.readTree(itemsResponse.getResponse().getContentAsString());
         List<Integer> itemIds = new ArrayList<>();
@@ -117,7 +125,7 @@ class WorkflowIntegrationTest {
             assertTrue(item.get("estimatedMinutes").asInt() > 0);
             expectedTaskCount += (item.get("estimatedMinutes").asInt() + 44) / 45;
         }
-        assertEquals(List.of(10, 2), items.findValues("skillId").stream()
+        assertEquals(List.of(10, 3, 2, 15, 30), items.findValues("skillId").stream()
                 .map(JsonNode::asInt).toList());
         int inProgressItemId = itemIds.get(0);
         mockMvc.perform(put("/api/roadmap-items/" + inProgressItemId
@@ -207,7 +215,7 @@ class WorkflowIntegrationTest {
                 .andExpect(jsonPath("$.name").value("Test Student"))
                 .andExpect(jsonPath("$.completedTasks").value(tasksForItem.size()))
                 .andExpect(jsonPath("$.completedRoadmapItems").value(1))
-                .andExpect(jsonPath("$.totalRoadmapItems").value(2))
+                .andExpect(jsonPath("$.totalRoadmapItems").value(5))
                 .andExpect(jsonPath("$.completedResources").value(1))
                 .andExpect(jsonPath("$.bookmarkedResources").value(1));
 
@@ -238,8 +246,11 @@ class WorkflowIntegrationTest {
         mockMvc.perform(get("/api/roadmaps/" + roadmapId + "/items")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].skillId").value(2));
+                .andExpect(jsonPath("$.length()").value(5));
+        assertEquals(0, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM roadmap_items
+                WHERE roadmap_id = ? AND skill_id = 10
+                """, Integer.class, roadmapId));
     }
 
     @Test
@@ -256,8 +267,11 @@ class WorkflowIntegrationTest {
         mockMvc.perform(get("/api/roadmaps/" + roadmapId + "/items")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].skillId").value(10));
+                .andExpect(jsonPath("$.length()").value(5));
+        assertEquals(0, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM roadmap_items
+                WHERE roadmap_id = ? AND skill_id = 2
+                """, Integer.class, roadmapId));
     }
 
     @Test
@@ -284,6 +298,24 @@ class WorkflowIntegrationTest {
     }
 
     @Test
+    void roadmapGenerationExplainsWhenProfileHasNoMatchingSubjects() throws Exception {
+        jdbcTemplate.update("""
+                UPDATE student_profiles
+                SET branch_id = 1, semester_id = 6
+                WHERE user_id = 42
+                """);
+
+        mockMvc.perform(post("/api/roadmaps")
+                        .header("Authorization", studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"careerId\":1}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString(
+                                "No subjects are configured for your profile branch and semester")));
+    }
+
+    @Test
     void repeatedGenerationForTheSameCareerReusesTheActiveRoadmap() throws Exception {
         MvcResult first = generateRoadmap(1);
         MvcResult second = generateRoadmap(1);
@@ -297,6 +329,43 @@ class WorkflowIntegrationTest {
                 SELECT COUNT(*) FROM roadmaps
                 WHERE user_id = 42 AND status = 'ACTIVE'
                 """));
+    }
+
+    @Test
+    void reusesPausedRoadmapAndPreservesCompletedItems() throws Exception {
+        MvcResult first = generateRoadmap(1);
+        int roadmapId = objectMapper.readTree(first.getResponse().getContentAsString())
+                .get("roadmapId").asInt();
+        jdbcTemplate.update("""
+                UPDATE roadmap_items SET status = 'COMPLETED'
+                WHERE roadmap_id = ? AND sequence_order = 1
+                """, roadmapId);
+
+        generateRoadmap(2);
+        MvcResult resumed = generateRoadmap(1);
+
+        assertEquals(roadmapId, objectMapper.readTree(
+                resumed.getResponse().getContentAsString()).get("roadmapId").asInt());
+        assertEquals("ACTIVE", jdbcTemplate.queryForObject(
+                "SELECT status FROM roadmaps WHERE roadmap_id = ?", String.class, roadmapId));
+        assertEquals("COMPLETED", jdbcTemplate.queryForObject("""
+                SELECT status FROM roadmap_items
+                WHERE roadmap_id = ? AND sequence_order = 1
+                """, String.class, roadmapId));
+        assertEquals(1, count("""
+                SELECT COUNT(*) FROM roadmaps
+                WHERE user_id = 42 AND LOWER(career_path) = 'software engineer'
+                """));
+    }
+
+    @Test
+    @Transactional
+    void reportsWhenCareerMappingReferencesAMissingSkillRecord() throws Exception {
+        jdbcTemplate.update("DELETE FROM skills WHERE skill_id = 24");
+
+        mockMvc.perform(get("/api/careers/3/skills")
+                        .header("Authorization", studentToken))
+                .andExpect(status().isConflict());
     }
 
     @Test

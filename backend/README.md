@@ -1,96 +1,41 @@
 # Backend
 
 The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production schema initialization and migrations are deliberately not automatic.
-The supplied database.sql includes the study_tasks.roadmap_item_id column. The roadmap_items.subject_id, roadmap_items.estimated_minutes and learning_resources.skill_id columns must be added using V2__roadmap_scheduling_metadata.sql. Do not run V3 on this supplied database because study_tasks.roadmap_item_id already exists.PS C:\Users\GIRISH\SmartEngineeringRoadmap\backend> mvn clean compile  
-[INFO] Scanning for projects...
-[INFO] Loaded 24771 auto-discovered prefixes for remote repository central (prefixes-central.txt)
-[INFO] 
-[INFO] ----------------< com.smartengineering:roadmap-backend >----------------
-[INFO] Building roadmap-backend 1.0.0
-[INFO]   from pom.xml
-[INFO] --------------------------------[ jar ]---------------------------------
-[INFO] 
-[INFO] --- clean:3.4.1:clean (default-clean) @ roadmap-backend ---
-[INFO] Deleting C:\Users\GIRISH\SmartEngineeringRoadmap\backend\target
-[INFO] 
-[INFO] --- resources:3.3.1:resources (default-resources) @ roadmap-backend ---
-[INFO] Copying 1 resource from src\main\resources to target\classes
-[INFO] Copying 1 resource from src\main\resources to target\classes
-[INFO] 
-[INFO] --- compiler:3.13.0:compile (default-compile) @ roadmap-backend ---
-[INFO] Recompiling the module because of changed source code.
-[INFO] Compiling 89 source files with javac [debug parameters release 21] to target\classes
-[INFO] ------------------------------------------------------------------------
-[INFO] BUILD SUCCESS
-[INFO] ------------------------------------------------------------------------
-[INFO] Total time:  6.563 s
-[INFO] Finished at: 2026-12-06T10:33:48+05:30
-[INFO] ------------------------------------------------------------------------
-PS C:\Users\GIRISH\SmartEngineeringRoadmap\backend> mvn spring-boot:run
-[INFO] Scanning for projects...
-[INFO] Loaded 24771 auto-discovered prefixes for remote repository central (prefixes-central.txt)
-[INFO] 
-[INFO] ----------------< com.smartengineering:roadmap-backend >----------------
-[INFO] Building roadmap-backend 1.0.0
-[INFO]   from pom.xml
-[INFO] --------------------------------[ jar ]---------------------------------
-[INFO] 
-[INFO] >>> spring-boot:3.4.5:run (default-cli) > test-compile @ roadmap-backend >>>
-[INFO] 
-[INFO] --- resources:3.3.1:resources (default-resources) @ roadmap-backend ---
-[INFO] Copying 1 resource from src\main\resources to target\classes
-[INFO] Copying 1 resource from src\main\resources to target\classes
-[INFO] 
-[INFO] --- compiler:3.13.0:compile (default-compile) @ roadmap-backend ---
-[INFO] Nothing to compile - all classes are up to date.
-[INFO] 
-[INFO] --- resources:3.3.1:testResources (default-testResources) @ roadmap-backend ---
-[INFO] Copying 3 resources from src\test\resources to target\test-classes
-[INFO] 
-[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ roadmap-backend ---
-[INFO] Recompiling the module because of changed source code.
-[INFO] Compiling 13 source files with javac [debug parameters release 21] to target\test-classes
-[INFO] 
-[INFO] <<< spring-boot:3.4.5:run (default-cli) < test-compile @ roadmap-backend <<<
-[INFO] 
-[INFO] 
-[INFO] --- spring-boot:3.4.5:run (default-cli) @ roadmap-backend ---
-[INFO] Attaching agents: []
 
-  .   ____          _            __ _ _
- /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
-( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
- \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
-  '  |____| .__|_| |_|_| |_\__, | / / / /
- =========|_|==============|___/=/_/_/_/
+## Database setup and safety
 
- :: Spring Boot ::                (v3.4.5)
+`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 13 tables and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
 
-2026-12-06T10:33:58.082+05:30  INFO 31696 --- [           main] c.s.backend.BackendApplication           : Starting BackendApplication using Java 27.0.1.1 with PID 31696 (C:\Users\GIRISH\SmartEngineeringRoadmap\backend\target\classes started by GIRISH in C:\Users\GIRISH\SmartEngineeringRoadmap\backend)
-2026-12-06T10:33:58.090+05:30  INFO 31696 --- [           main] c.s.backend.BackendApplication           : No active profile set, falling back to 1 default profile: "default"
-2026-12-06T10:33:59.207+05:30  INFO 31696 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8080 (http)
-2026-12-06T10:33:59.221+05:30  INFO 31696 --- [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
-2026-12-06T10:33:59.221+05:30  INFO 31696 --- [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.40]
-2026-12-06T10:33:59.284+05:30  INFO 31696 --- [           main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
-2026-12-06T10:33:59.284+05:30  INFO 31696 --- [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 1096 ms
-2026-12-06T10:33:59.315+05:30  INFO 31696 --- [           main] o.s.boot.web.servlet.RegistrationBean    : Filter jwtFilterRegistration was not registered (disabled)
-2026-12-06T10:33:59.599+05:30  INFO 31696 --- [           main] o.s.b.a.w.s.WelcomePageHandlerMapping    : Adding welcome page: class path resource [static/index.html]
-2026-12-06T10:33:59.905+05:30  INFO 31696 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path '/'
-2026-12-06T10:33:59.911+05:30  INFO 31696 --- [           main] c.s.backend.BackendApplication           : Started BackendApplication in 2.278 seconds (process running for 2.593)
-2026-12-06T10:35:16.828+05:30  INFO 31696 --- [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
-2026-12-06T10:35:16.829+05:30  INFO 31696 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
-2026-12-06T10:35:16.833+05:30  INFO 31696 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 4 ms
-2026-12-06T10:35:17.037+05:30  INFO 31696 --- [nio-8080-exec-1] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
-2026-12-06T10:35:17.376+05:30  INFO 31696 --- [nio-8080-exec-1] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@5fd5e68b
-2026-12-06T10:35:17.378+05:30  INFO 31696 --- [nio-8080-exec-1] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed. For a database created from the older dump, take a backup and apply
-[`V2__roadmap_scheduling_metadata.sql`](../database/migrations/V2__roadmap_scheduling_metadata.sql)
-once, followed by
-[`V3__study_task_roadmap_item_link.sql`](../database/migrations/V3__study_task_roadmap_item_link.sql).
-Do not apply migrations to a database that already contains their columns. Both
-migrations are additive and leave existing rows unchanged.
+The script does not alter a table that already exists, so it is safe to rerun for its table/seed setup but will not repair an older or partially migrated schema. Back up the database before any schema change. For a fresh database, create the schema first, then run `database/database.sql` against it.
 
-Create a stable JWT signing key once, then reuse it for every backend start.
-Changing this key invalidates all existing sessions. Run this in PowerShell:
+`V2__roadmap_scheduling_metadata.sql` and `V3__study_task_roadmap_item_link.sql` are one-time migrations for older schemas only. Before applying either, inspect the target columns, indexes, and foreign keys. Apply V2 only when all of its objects are absent, and V3 only when `study_tasks.roadmap_item_id` and its related index/foreign key are absent. If a migration is partially applied or any object already exists, do not run the whole file; reconcile the remaining objects individually after a backup. Never apply migrations automatically or reapply them to the supplied current schema.
+
+Inspect the live schema with MySQL before deciding whether a legacy migration is
+needed:
+
+```sql
+SHOW CREATE TABLE roadmap_items;
+SHOW CREATE TABLE learning_resources;
+SHOW CREATE TABLE study_tasks;
+```
+
+For a fresh database, create the schema from PowerShell, then import the dump
+from Command Prompt (`cmd.exe`) at the repository root. Replace `your_user`
+with your local MySQL account:
+
+```powershell
+mysql -u your_user -p -e "CREATE DATABASE IF NOT EXISTS smart_engineering_roadmap CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+```
+
+```cmd
+mysql -u your_user -p smart_engineering_roadmap < database\database.sql
+```
+
+## Running the application
+
+The backend requires a stable Base64-encoded `JWT_SECRET` with at least 32
+decoded bytes. Generate it once for the current Windows user, then reuse it
+across backend restarts. In a PowerShell window at the repository root:
 
 ```powershell
 if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("JWT_SECRET", "User"))) {
@@ -98,20 +43,24 @@ if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("JWT_SECR
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     $rng.GetBytes($bytes)
     $rng.Dispose()
-    $secret = [Convert]::ToBase64String($bytes)
-    [Environment]::SetEnvironmentVariable("JWT_SECRET", $secret, "User")
+    [Environment]::SetEnvironmentVariable("JWT_SECRET", [Convert]::ToBase64String($bytes), "User")
 }
 $env:JWT_SECRET = [Environment]::GetEnvironmentVariable("JWT_SECRET", "User")
 $env:ROADMAP_DB_URL = "jdbc:mysql://localhost:3306/smart_engineering_roadmap"
-$env:ROADMAP_DB_USERNAME = "<your database user>"
-$env:ROADMAP_DB_PASSWORD = "<your database password>"
+$env:ROADMAP_DB_USERNAME = "<database-user>"
+$env:ROADMAP_DB_PASSWORD = "<database-password>"
 mvn -f backend\pom.xml spring-boot:run
 ```
 
-`MYSQL_URL`, `MYSQL_USER`, and `MYSQL_PASSWORD` are accepted as fallback database
-settings. `JWT_SECRET` must be Base64 that decodes to at least 32 bytes. The
-desktop client defaults to `http://localhost:8080`; set `ROADMAP_API_URL` to
-override it.
+In a second PowerShell window, launch the JavaFX desktop client:
+
+```powershell
+mvn -f backend\frontend\pom.xml javafx:run
+```
+
+The desktop client defaults to `http://localhost:8080`; set `ROADMAP_API_URL`
+to override it. `MYSQL_URL`, `MYSQL_USER`, and `MYSQL_PASSWORD` are accepted as
+fallback database settings.
 
 ## Authentication and authorization
 
@@ -140,8 +89,13 @@ All paths below are under `/api` and require a bearer token unless noted.
 | Learning resources | `GET /resources` with optional `subjectId`, `skillId`, `difficulty`, `type`, and `search`; `GET /resources/by-skill/{skillId}` |
 | Bookmarks/progress | `GET /resource-progress`, `GET /resource-progress/bookmarks`, `PUT` or `DELETE /resource-progress/{resourceId}/bookmark`, `PUT /resource-progress/{resourceId}/status?status=…` |
 | Study schedule | `POST /study-schedule/generate`, `GET /study-schedule/today`, `GET /study-schedule/upcoming` |
-| Study tasks | `GET /tasks`, `PUT /tasks/{taskId}/status?status=…`, `GET /tasks/completed/count`, `GET /tasks/pending/count` |
+| Study tasks | `GET /tasks`, `PUT /tasks/{taskId}/status?status=…`, `PUT /tasks/{taskId}/schedule`, `GET /tasks/completed/count`, `GET /tasks/pending/count` |
 | Admin resource mapping | `PUT /admin/resources/{resourceId}/mapping` (ADMIN only) |
+
+Reschedule a pending task with `PUT /tasks/{taskId}/schedule` and JSON fields
+`scheduledDate` (`YYYY-MM-DD`) and `startTime` (`HH:mm`). The service preserves
+the task's estimated duration and rejects dates/times that violate the daily
+study limit, the 09:00–22:00 window, or another task's schedule.
 
 `PUT /profile` accepts the current student's `branchId`, `semesterId`,
 `interests`, `existingSkills`, `careerGoal`, and `dailyStudyHours`. Do not send a
@@ -167,5 +121,6 @@ Backend tests use an isolated H2 database and do not require MySQL:
 Run backend tests with:
 
 ```powershell
-mvn -f backend\pom.xml test
+mvn -f backend\pom.xml clean test
+mvn -f backend\frontend\pom.xml clean test
 ```

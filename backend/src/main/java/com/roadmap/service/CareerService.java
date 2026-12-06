@@ -7,7 +7,6 @@ import com.roadmap.model.Career;
 import com.roadmap.model.Skill;
 
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,101 +29,87 @@ public class CareerService {
             Map.ofEntries(
 
         Map.entry("java developer",
-                List.of("Java", "OOP", "SQL",
-                        "Data Structures")),
+                List.of("Java", "Data Structures and Algorithms",
+                        "SQL", "Git")),
 
         Map.entry("software developer",
-                List.of("Java", "Python", "SQL",
-                        "Data Structures", "Git")),
+                List.of("Data Structures and Algorithms", "Java",
+                        "Python", "SQL", "Git", "Problem Solving")),
 
         Map.entry("data analyst",
-                List.of("Python", "SQL", "Statistics",
-                        "Data Visualization")),
+                List.of("Python", "SQL", "DBMS", "Excel",
+                        "Data Visualization", "Problem Solving")),
 
         Map.entry("web developer",
                 List.of("HTML", "CSS", "JavaScript",
-                        "React", "Responsive Design",
-                        "Git")),
+                        "React", "Git")),
 
         Map.entry("full stack developer",
                 List.of("HTML", "CSS", "JavaScript",
-                        "React", "Node.js", "Express.js",
-                        "REST API", "SQL", "Git")),
+                        "React", "Spring Boot", "SQL", "Git")),
 
         Map.entry("full stack engineer",
                 List.of("HTML", "CSS", "JavaScript",
-                        "React", "Node.js", "Express.js",
-                        "REST API", "SQL", "Git")),
+                        "React", "Spring Boot", "SQL", "Git")),
 
         Map.entry("frontend developer",
                 List.of("HTML", "CSS", "JavaScript",
-                        "React", "Responsive Design",
-                        "Git")),
+                        "React", "Git")),
 
         Map.entry("backend developer",
-                List.of("Java", "Python", "Node.js",
-                        "SQL", "REST API", "Git")),
+                List.of("Java", "Python", "Spring Boot", "SQL", "Git")),
 
         Map.entry("software engineer",
-                List.of("Programming", "Data Structures",
-                        "Algorithms", "OOP", "Git",
-                        "SQL")),
+                List.of("Data Structures and Algorithms", "Java",
+                        "Python", "SQL", "Git", "Problem Solving")),
 
         Map.entry("data scientist",
-                List.of("Python", "Statistics",
-                        "Machine Learning", "SQL",
-                        "Data Visualization")),
+                List.of("Python", "Machine Learning", "SQL",
+                        "Data Visualization", "Excel")),
 
         Map.entry("machine learning engineer",
-                List.of("Python", "Machine Learning",
-                        "Deep Learning", "Statistics",
-                        "Data Structures")),
+                List.of("Python", "Machine Learning", "Deep Learning",
+                        "Data Structures and Algorithms", "Problem Solving")),
 
         Map.entry("devops engineer",
-                List.of("Linux", "Git", "Docker",
-                        "CI/CD", "Cloud Computing",
-                        "Networking")),
+                List.of("Linux", "Git", "GitHub", "Operating Systems",
+                        "Computer Networks", "Problem Solving")),
 
         Map.entry("cloud engineer",
-                List.of("Linux", "Networking",
-                        "Cloud Computing", "Docker",
-                        "Security")),
+                List.of("Linux", "Computer Networks", "Operating Systems",
+                        "Git", "GitHub", "Problem Solving")),
 
         Map.entry("mobile app developer",
-                List.of("Java", "Kotlin", "Swift",
-                        "Mobile Development", "Git")),
+                List.of("Java", "JavaScript", "React", "Git")),
 
         Map.entry("qa engineer",
-                List.of("Software Testing",
-                        "Test Automation", "Java",
-                        "Python", "SQL")),
+                List.of("Java", "Python", "SQL", "Git", "Problem Solving")),
 
         Map.entry("cybersecurity engineer",
-                List.of("Networking", "Linux", "Security")),
+                List.of("Computer Networks", "Linux", "Python",
+                        "Git", "Operating Systems")),
 
         Map.entry("mechanical design engineer",
-                List.of("CAD", "Engineering Drawing",
-                        "SolidWorks", "Mechanical Design")),
+                List.of("SolidWorks", "AutoCAD", "MATLAB",
+                        "Problem Solving", "Project Management")),
 
         Map.entry("electronics design engineer",
                 List.of("Embedded C", "C++", "MATLAB",
                         "PCB Design")),
 
         Map.entry("cad engineer",
-                List.of("CAD", "Engineering Drawing",
-                        "SolidWorks")),
+                List.of("AutoCAD", "SolidWorks", "MATLAB")),
 
         Map.entry("civil design engineer",
                 List.of("AutoCAD", "Structural Analysis",
-                        "Civil Engineering")),
+                        "Project Management", "Problem Solving")),
 
         Map.entry("electrical design engineer",
-                List.of("Embedded C", "MATLAB", "PLC",
-                        "Problem Solving")),
+                List.of("Embedded C", "MATLAB", "PLC", "Problem Solving")),
 
         Map.entry("robotics engineer",
-                List.of("Robotics", "Python",
-                        "C++", "Control Systems")),
+                List.of("Embedded C", "C++", "MATLAB", "PLC",
+                        "Problem Solving")),
 
         Map.entry("vlsi design engineer",
                 List.of("Embedded C", "C++", "PCB Design",
@@ -134,31 +119,35 @@ public class CareerService {
     public List<Skill> getRequiredSkillsForCareer(
             String careerName) throws SQLException {
 
-        List<Skill> matchedSkills = new ArrayList<>();
-
         if (careerName == null
                 || careerName.trim().isEmpty()) {
-            return matchedSkills;
+            return List.of();
         }
 
         List<String> keywords = getRequiredSkillNamesForCareer(careerName);
         if (keywords.isEmpty()) {
-            return matchedSkills;
+            keywords = getFallbackRequiredSkillNamesForCareer(careerName);
+        }
+        if (keywords.isEmpty()) {
+            return List.of();
         }
 
-        List<Skill> allSkills = skillDAO.getAllSkills();
-        List<String> normalizedKeywords = keywords.stream()
-                .map(CareerService::normalize)
+        Map<String, Skill> skillsByName = new java.util.HashMap<>();
+        for (Skill skill : skillDAO.getAllSkills()) {
+            skillsByName.put(normalize(skill.getSkillName()), skill);
+        }
+
+        List<String> missingSkills = keywords.stream()
+                .filter(name -> !skillsByName.containsKey(normalize(name)))
                 .toList();
-
-        for (Skill skill : allSkills) {
-            String skillName = normalize(skill.getSkillName());
-            if (normalizedKeywords.contains(skillName)) {
-                matchedSkills.add(skill);
-            }
+        if (!missingSkills.isEmpty()) {
+            throw new SQLException("Required skill records are missing from the skills catalog: "
+                    + String.join(", ", missingSkills));
         }
 
-        return matchedSkills;
+        return keywords.stream()
+                .map(name -> skillsByName.get(normalize(name)))
+                .toList();
     }
 
     public static List<String> getRequiredSkillNamesForCareer(String careerName) {
@@ -195,7 +184,8 @@ public class CareerService {
         }
         if (containsAny(career, "cyber", "cybersecurity", "security", "penetration",
                 "network", "cloud", "devops", "site reliability",
-                "systems administrator", "it infrastructure", "it support")) {
+                "systems engineer", "systems administrator", "it infrastructure",
+                "it support")) {
             return List.of("Computer Networks", "Linux", "Python", "Git",
                     "Problem Solving");
         }
@@ -205,17 +195,22 @@ public class CareerService {
                     "Excel", "Problem Solving");
         }
         if (containsAny(career, "software", "developer", "programmer", "web",
-                "application", "platform", "blockchain", "game")) {
+                "application", "platform", "blockchain", "game", "test",
+                "quality assurance", "sdet", "qa")) {
             return List.of("Java", "Python", "Data Structures and Algorithms",
                     "SQL", "Git", "Problem Solving");
         }
         if (containsAny(career, "mechanical", "manufacturing", "automotive",
-                "vehicle", "thermal", "hvac", "machin", "tooling")) {
-            return List.of("CAD", "SolidWorks", "MATLAB",
+                "vehicle", "thermal", "hvac", "machin", "tooling",
+                "quality", "reliability", "maintenance", "plant", "industrial",
+                "supply chain", "six sigma", "additive manufacturing", "3d printing")) {
+            return List.of("AutoCAD", "SolidWorks", "MATLAB",
                     "Problem Solving", "Project Management");
         }
         if (containsAny(career, "civil", "structural", "construction", "geotechnical",
-                "highway", "transportation", "railway", "bridge", "building")) {
+                "highway", "transportation", "railway", "bridge", "building",
+                "survey", "gis", "urban", "water resources", "irrigation",
+                "wastewater", "municipal", "bim")) {
             return List.of("AutoCAD", "Structural Analysis",
                     "Project Management", "Problem Solving");
         }

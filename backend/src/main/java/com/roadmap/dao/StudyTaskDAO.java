@@ -31,6 +31,44 @@ public class StudyTaskDAO {
         return !rows.isEmpty();
     }
 
+    public Integer findRoadmapIdForUser(int taskId, int userId) {
+        List<Integer> roadmapIds = jdbcTemplate.query("""
+                SELECT roadmap_id FROM study_tasks
+                WHERE task_id = ? AND user_id = ?
+                """, (rs, rowNum) -> rs.getInt("roadmap_id"), taskId, userId);
+        return roadmapIds.isEmpty() ? null : roadmapIds.get(0);
+    }
+
+    public StudyTask findByIdForUpdate(int taskId, int userId) {
+        List<StudyTask> tasks = jdbcTemplate.query(baseSelect() + """
+                WHERE task_id = ? AND user_id = ?
+                FOR UPDATE
+                """, (rs, rowNum) -> mapTask(rs), taskId, userId);
+        return tasks.isEmpty() ? null : tasks.get(0);
+    }
+
+    public List<StudyTask> findScheduledTasksForDateForUpdate(
+            int userId, LocalDate scheduledDate, int excludedTaskId) {
+        return jdbcTemplate.query(baseSelect() + """
+                WHERE user_id = ? AND scheduled_date = ? AND task_id <> ?
+                  AND (status IS NULL OR status <> 'COMPLETED')
+                ORDER BY start_time, task_id
+                FOR UPDATE
+                """, (rs, rowNum) -> mapTask(rs),
+                userId, Date.valueOf(scheduledDate), excludedTaskId);
+    }
+
+    public boolean updateSchedule(
+            int taskId, int userId, LocalDate scheduledDate, LocalTime startTime, LocalTime endTime) {
+        return jdbcTemplate.update("""
+                UPDATE study_tasks
+                SET scheduled_date = ?, start_time = ?, end_time = ?
+                WHERE task_id = ? AND user_id = ? AND status = 'PENDING'
+                """,
+                Date.valueOf(scheduledDate), Time.valueOf(startTime), Time.valueOf(endTime),
+                taskId, userId) == 1;
+    }
+
     public boolean existsDuplicate(int userId, int roadmapId, String taskTitle,
                                    Integer subjectId, String description) {
         List<Integer> rows = jdbcTemplate.query("""

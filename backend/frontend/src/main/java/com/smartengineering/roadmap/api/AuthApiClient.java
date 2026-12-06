@@ -21,8 +21,8 @@ public final class AuthApiClient {
             if (response == null || response.token() == null
                     || response.token().isBlank()) {
                 throw new BackendApiException(
-                        "Login succeeded but the backend did not return a JWT token", new IllegalStateException("Missing JWT token ")
-                );
+                        "Login succeeded but the backend did not return a JWT token",
+                        new IllegalStateException("Missing JWT token"));
             }
 
             httpClient.setBearerToken(response.token());
@@ -43,11 +43,13 @@ public final class AuthApiClient {
                 ),
                 AuthResponse.class
         ).thenApply(response -> {
-            if (response != null && response.token() != null
-                    && !response.token().isBlank()) {
-                httpClient.setBearerToken(response.token());
+            if (response == null || response.token() == null
+                    || response.token().isBlank()) {
+                throw new BackendApiException(
+                        "Registration succeeded but the backend did not return a JWT token",
+                        new IllegalStateException("Missing JWT token"));
             }
-
+            httpClient.setBearerToken(response.token());
             return response;
         });
     }

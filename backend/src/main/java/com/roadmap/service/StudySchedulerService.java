@@ -146,12 +146,117 @@ public class StudySchedulerService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Invalid study task status: " + status);
         }
+        StudyTask task = studyTaskDAO.findByIdForUpdate(taskId, userId);
+        if (task == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found for user");
+        }
+        if ("COMPLETED".equalsIgnoreCase(task.getStatus())
+                && !"COMPLETED".equals(normalizedStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A completed study task cannot be reopened");
+        }
         if (!studyTaskDAO.updateStatus(taskId, userId, normalizedStatus)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found for user");
         }
         Integer roadmapItemId = studyTaskDAO.findRoadmapItemId(taskId, userId);
         if (roadmapItemId != null) {
             studyTaskDAO.synchronizeRoadmapItemStatus(roadmapItemId, userId);
+        }
+    }
+
+    @Transactional
+    public void reschedulePendingTask(
+            int taskId, int userId, LocalDate scheduledDate, LocalTime startTime) {
+        if (scheduledDate == null || startTime == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A scheduled date and start time are required");
+        }
+        if (scheduledDate.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A task cannot be rescheduled into the past");
+        }
+
+        Integer roadmapId = studyTaskDAO.findRoadmapIdForUser(taskId, userId);
+        if (roadmapId == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found for user");
+        }
+        if (!studyTaskDAO.lockRoadmapForSchedule(userId, roadmapId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The task roadmap does not belong to the current student");
+        }
+        StudyTask task = studyTaskDAO.findByIdForUpdate(taskId, userId);
+        if (task == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found for user");
+        }
+        if (!"PENDING".equalsIgnoreCase(task.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only pending study tasks can be rescheduled");
+        }
+        Integer estimatedMinutes = task.getEstimatedMinutes();
+        if (estimatedMinutes == null || estimatedMinutes <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The task has no valid estimated duration");
+        }
+
+        StudentProfileService profileService = studentProfileServiceProvider.getIfAvailable();
+        if (profileService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "StudentProfileService integration is not configured");
+        }
+        StudentProfile profile = profileService.getStudentProfile();
+        if (profile == null || profile.userId() != userId) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "No authenticated student profile is available");
+        }
+        BigDecimal dailyStudyHours = profileService.getDailyStudyHours();
+        if (dailyStudyHours == null
+                || dailyStudyHours.compareTo(BigDecimal.ZERO) <= 0
+                || dailyStudyHours.compareTo(BigDecimal.valueOf(24)) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Student daily study hours must be greater than 0 and no more than 24");
+        }
+        int dailyMinutesLimit = dailyStudyHours.multiply(BigDecimal.valueOf(60))
+                .setScale(0, RoundingMode.FLOOR)
+                .intValueExact();
+
+        if (startTime.isBefore(STUDY_DAY_START) || !startTime.isBefore(STUDY_DAY_END)
+                || estimatedMinutes > dailyMinutesLimit
+                || (scheduledDate.equals(LocalDate.now())
+                        && !startTime.isAfter(LocalTime.now()))
+                || estimatedMinutes > Duration.between(startTime, STUDY_DAY_END).toMinutes()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The rescheduled task must fit within the selected day's time window and daily limit");
+        }
+        LocalTime endTime = startTime.plusMinutes(estimatedMinutes);
+
+        long scheduledMinutes = 0;
+        List<StudyTask> scheduledTasks = studyTaskDAO.findScheduledTasksForDateForUpdate(
+                userId, scheduledDate, taskId);
+        for (StudyTask scheduledTask : scheduledTasks) {
+            if (scheduledTask.getStartTime() == null || scheduledTask.getEndTime() == null
+                    || !scheduledTask.getEndTime().isAfter(scheduledTask.getStartTime())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Another task on that date has an invalid time slot");
+            }
+            if (startTime.isBefore(scheduledTask.getEndTime())
+                    && endTime.isAfter(scheduledTask.getStartTime())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The selected time conflicts with another scheduled task");
+            }
+            int slotMinutes = Math.toIntExact(Duration.between(
+                    scheduledTask.getStartTime(), scheduledTask.getEndTime()).toMinutes());
+            Integer existingEstimate = scheduledTask.getEstimatedMinutes();
+            scheduledMinutes += existingEstimate == null
+                    ? slotMinutes : Math.max(slotMinutes, existingEstimate);
+        }
+        if (scheduledMinutes + estimatedMinutes > dailyMinutesLimit) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Rescheduling would exceed your daily study-hours limit");
+        }
+        if (!studyTaskDAO.updateSchedule(
+                taskId, userId, scheduledDate, startTime, endTime)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The pending task changed while it was being rescheduled");
         }
     }
 

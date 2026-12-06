@@ -21,7 +21,7 @@ public class RoadmapApiClient {
     }
 
     public CompletableFuture<RoadmapDto> getActiveRoadmap() {
-        return httpClient.get("/api/roadmaps/active", RoadmapDto.class);
+        return httpClient.getNullable("/api/roadmaps/active", RoadmapDto.class);
     }
 
     public CompletableFuture<List<RoadmapItemDto>> getItems(int roadmapId) {

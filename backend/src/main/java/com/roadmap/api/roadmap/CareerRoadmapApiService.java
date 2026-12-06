@@ -23,6 +23,7 @@ import com.roadmap.security.AuthenticatedUserIdProvider;
 import com.roadmap.service.CareerService;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class CareerRoadmapApiService {
     private final JdbcTemplate jdbcTemplate;
     private final AuthenticatedUserIdProvider userIdProvider;

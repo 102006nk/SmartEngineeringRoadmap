@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.roadmap.model.StudyTask;
@@ -22,6 +23,7 @@ import com.roadmap.service.StudySchedulerService;
 import com.smartengineering.backend.BackendApplication;
 
 @SpringBootTest(classes = BackendApplication.class)
+@ActiveProfiles("roadmap")
 @Import(StudySchedulingIntegrationTest.TestIdentityConfiguration.class)
 class StudySchedulingIntegrationTest {
     @Autowired

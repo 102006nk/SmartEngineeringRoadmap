@@ -1,3 +1,26 @@
+# Maven build output
 **/target/
+
+# Java compiled files
+*.class
+
+# Logs
 *.log
+
+# IDE files
+.idea/
+*.iml
+
+# VS Code settings (optional)
+.vscode/
+
+# Local credentials
+.env
+.env.*
+!.env.example
+application-local.properties
+
+# OS files
+.DS_Store
+Thumbs.db
 backend/startup.txt

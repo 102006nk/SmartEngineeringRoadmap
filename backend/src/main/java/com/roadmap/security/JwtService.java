@@ -14,6 +14,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class JwtService {
     private final SecretKey signingKey;
     private final long expirationMillis;

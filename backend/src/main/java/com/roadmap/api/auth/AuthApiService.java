@@ -16,6 +16,7 @@ import com.roadmap.security.JwtService;
 import com.roadmap.util.PasswordUtil;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class AuthApiService {
     private final JdbcTemplate jdbcTemplate;
     private final JwtService jwtService;

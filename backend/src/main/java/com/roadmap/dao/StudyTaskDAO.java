@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import com.roadmap.model.StudyTask;
 
 @Repository
+@org.springframework.context.annotation.Profile("roadmap")
 public class StudyTaskDAO {
     private final JdbcTemplate jdbcTemplate;
 

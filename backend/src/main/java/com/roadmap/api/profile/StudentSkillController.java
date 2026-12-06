@@ -21,6 +21,7 @@ import com.roadmap.security.AuthenticatedUserIdProvider;
 
 @RestController
 @RequestMapping("/api/student-skills")
+@org.springframework.context.annotation.Profile("roadmap")
 public class StudentSkillController {
     private final JdbcTemplate jdbcTemplate;
     private final AuthenticatedUserIdProvider userIdProvider;

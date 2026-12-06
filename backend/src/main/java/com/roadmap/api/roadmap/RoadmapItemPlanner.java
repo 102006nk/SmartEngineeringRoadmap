@@ -14,6 +14,7 @@ import com.roadmap.api.reference.SkillOption;
 import com.roadmap.model.Subject;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class RoadmapItemPlanner {
     private static final Set<String> COMMON_WORDS = Set.of(
             "a", "an", "and", "for", "from", "in", "of", "on", "the", "to", "with",

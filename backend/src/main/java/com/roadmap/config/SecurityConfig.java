@@ -14,6 +14,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import com.roadmap.security.JwtAuthenticationFilter;
 
 @Configuration
+@org.springframework.context.annotation.Profile("roadmap")
 public class SecurityConfig {
     @Bean
     FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration(

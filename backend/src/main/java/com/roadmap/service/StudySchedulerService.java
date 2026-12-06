@@ -30,6 +30,7 @@ import com.roadmap.model.StudyTask;
 import com.roadmap.model.Subject;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class StudySchedulerService {
     private static final LocalTime STUDY_DAY_START = LocalTime.of(9, 0);
     private static final LocalTime STUDY_DAY_END = LocalTime.of(22, 0);

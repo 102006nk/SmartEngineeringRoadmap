@@ -1,3 +1,5 @@
+DROP TABLE IF EXISTS study_schedules;
+DROP TABLE IF EXISTS auth_sessions;
 DROP TABLE IF EXISTS study_tasks;
 DROP TABLE IF EXISTS student_resource_progress;
 DROP TABLE IF EXISTS student_skills;
@@ -160,3 +162,33 @@ CREATE TABLE study_tasks (
     CONSTRAINT fk_task_subject FOREIGN KEY (subject_id)
         REFERENCES branch_semester_subjects(subject_id)
 );
+
+CREATE TABLE auth_sessions (
+    token_hash CHAR(64) NOT NULL PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    CONSTRAINT fk_auth_sessions_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_auth_sessions_expiration ON auth_sessions(expires_at);
+
+CREATE TABLE study_schedules (
+    schedule_id INTEGER AUTO_INCREMENT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    description VARCHAR(2000),
+    study_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_study_schedules_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT chk_study_schedules_time CHECK (end_time > start_time),
+    CONSTRAINT chk_study_schedules_status
+        CHECK (status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED'))
+);
+
+CREATE INDEX idx_study_schedules_user_date
+    ON study_schedules(user_id, study_date, start_time);

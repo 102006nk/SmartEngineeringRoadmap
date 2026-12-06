@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
+@org.springframework.context.annotation.Profile("roadmap")
 public class SecurityContextAuthenticatedUserIdProvider implements AuthenticatedUserIdProvider {
     @Override
     public int getAuthenticatedUserId() {

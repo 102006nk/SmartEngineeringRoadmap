@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.roadmap.security.AuthenticatedUserIdProvider;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class StudentProfileApiService {
     private final JdbcTemplate jdbcTemplate;
     private final AuthenticatedUserIdProvider userIdProvider;

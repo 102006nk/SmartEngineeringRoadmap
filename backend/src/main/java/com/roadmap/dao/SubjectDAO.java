@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@org.springframework.context.annotation.Profile("roadmap")
 public class SubjectDAO {
     private static final String SUBJECT_COLUMNS =
             "subject_id, branch_id, semester_id, subject_code, subject_name, credits, description";

@@ -13,6 +13,7 @@ import com.roadmap.service.LearningResourceService;
 
 @RestController
 @RequestMapping("/api/resources")
+@org.springframework.context.annotation.Profile("roadmap")
 public class ResourceController {
     private final LearningResourceService learningResourceService;
 

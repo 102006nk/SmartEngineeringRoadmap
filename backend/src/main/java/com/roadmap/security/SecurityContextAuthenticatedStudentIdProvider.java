@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import com.roadmap.integration.AuthenticatedStudentIdProvider;
 
 @Component
+@org.springframework.context.annotation.Profile("roadmap")
 public class SecurityContextAuthenticatedStudentIdProvider
         implements AuthenticatedStudentIdProvider {
     private final JdbcTemplate jdbcTemplate;

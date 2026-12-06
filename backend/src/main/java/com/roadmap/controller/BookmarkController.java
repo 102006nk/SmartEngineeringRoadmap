@@ -16,6 +16,7 @@ import com.roadmap.service.ResourceProgressService;
 
 @RestController
 @RequestMapping("/api/resource-progress")
+@org.springframework.context.annotation.Profile("roadmap")
 public class BookmarkController {
     private final ResourceProgressService resourceProgressService;
     private final AuthenticatedUserIdProvider userIdProvider;

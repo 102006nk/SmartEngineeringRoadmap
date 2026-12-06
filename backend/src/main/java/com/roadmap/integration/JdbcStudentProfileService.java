@@ -14,6 +14,7 @@ import com.roadmap.dao.SubjectDAO;
 import com.roadmap.model.Subject;
 
 @Service
+@org.springframework.context.annotation.Profile("roadmap")
 public class JdbcStudentProfileService implements StudentProfileService {
     private final JdbcTemplate jdbcTemplate;
     private final SubjectDAO subjectDAO;

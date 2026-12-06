@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/admin/resources")
+@org.springframework.context.annotation.Profile("roadmap")
 public class ResourceMappingController {
     private final JdbcTemplate jdbcTemplate;
 

@@ -17,6 +17,7 @@ import com.roadmap.service.StudySchedulerService;
 
 @RestController
 @RequestMapping("/api/study-schedule")
+@org.springframework.context.annotation.Profile("roadmap")
 public class StudyScheduleController {
     private final StudySchedulerService studySchedulerService;
     private final ObjectProvider<StudentProfileService> studentProfileServiceProvider;

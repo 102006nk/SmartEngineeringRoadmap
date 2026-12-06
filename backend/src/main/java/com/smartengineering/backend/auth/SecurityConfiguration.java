@@ -6,6 +6,7 @@ import java.util.Locale;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -34,6 +35,16 @@ public class SecurityConfiguration {
     public BearerTokenFilter bearerTokenFilter(
             SessionTokenService sessionTokenService) {
         return new BearerTokenFilter(sessionTokenService);
+    }
+
+    @Bean
+    public FilterRegistrationBean<BearerTokenFilter>
+            bearerTokenFilterRegistration(
+                    BearerTokenFilter bearerTokenFilter) {
+        FilterRegistrationBean<BearerTokenFilter> registration =
+                new FilterRegistrationBean<>(bearerTokenFilter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean
@@ -69,8 +80,12 @@ public class SecurityConfiguration {
                                 "/api/auth/login",
                                 "/api/auth/register"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/careers/**")
                         .permitAll()
+                        .requestMatchers("/api/admin/**")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(

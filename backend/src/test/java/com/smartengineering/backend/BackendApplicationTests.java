@@ -787,7 +787,7 @@ class BackendApplicationTests {
 	}
 
 	@Test
-	void issuedSessionsDoNotSurviveSessionStoreRestart() {
+	void issuedSessionsSurviveSessionStoreRestart() {
 		String email = "session-restart-" + UUID.randomUUID() +
 				"@example.invalid";
 		long userId = createTestUser(email);
@@ -798,10 +798,23 @@ class BackendApplicationTests {
 					email,
 					"STUDENT"
 			);
-			SessionTokenService beforeRestart = new SessionTokenService();
+			SessionTokenService beforeRestart =
+					new SessionTokenService(jdbcTemplate);
 			String token = beforeRestart.issue(user).value();
 			assertTrue(beforeRestart.findUser(token).isPresent());
-			assertTrue(new SessionTokenService().findUser(token).isEmpty());
+			assertEquals(
+					0,
+					jdbcTemplate.queryForObject(
+							"SELECT COUNT(*) FROM auth_sessions WHERE token_hash = ?",
+							Integer.class,
+							token
+					)
+			);
+			SessionTokenService afterRestart =
+					new SessionTokenService(jdbcTemplate);
+			assertTrue(afterRestart.findUser(token).isPresent());
+			assertTrue(afterRestart.revoke(token));
+			assertTrue(beforeRestart.findUser(token).isEmpty());
 		} finally {
 			jdbcTemplate.update("DELETE FROM users WHERE user_id = ?", userId);
 		}

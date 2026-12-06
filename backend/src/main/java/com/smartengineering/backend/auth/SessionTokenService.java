@@ -9,19 +9,27 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class SessionTokenService {
 
     private static final Duration TOKEN_LIFETIME = Duration.ofMinutes(30);
+    private static final String FIND_USER = """
+            SELECT u.user_id, u.name, u.email, u.role
+            FROM auth_sessions s
+            INNER JOIN users u ON u.user_id = s.user_id
+            WHERE s.token_hash = ? AND s.expires_at > CURRENT_TIMESTAMP
+            """;
 
     private final SecureRandom secureRandom = new SecureRandom();
-    private final ConcurrentMap<String, Session> sessions =
-            new ConcurrentHashMap<>();
+    private final JdbcTemplate jdbcTemplate;
+
+    public SessionTokenService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     public IssuedToken issue(AuthenticatedUser user) {
         byte[] randomBytes = new byte[32];
@@ -30,11 +38,21 @@ public class SessionTokenService {
                 .withoutPadding()
                 .encodeToString(randomBytes);
         Instant expiresAt = Instant.now().plus(TOKEN_LIFETIME);
+        String tokenHash = digest(token);
 
-        sessions.entrySet().removeIf(
-                entry -> !entry.getValue().expiresAt().isAfter(Instant.now())
+        jdbcTemplate.update(
+                "DELETE FROM auth_sessions WHERE expires_at <= CURRENT_TIMESTAMP"
         );
-        sessions.put(digest(token), new Session(user, expiresAt));
+        jdbcTemplate.update(
+                """
+                        INSERT INTO auth_sessions
+                            (token_hash, user_id, expires_at)
+                        VALUES (?, ?, ?)
+                        """,
+                tokenHash,
+                user.userId(),
+                java.sql.Timestamp.from(expiresAt)
+        );
         return new IssuedToken(token, expiresAt);
     }
 
@@ -44,22 +62,34 @@ public class SessionTokenService {
         }
 
         String key = digest(token);
-        Session session = sessions.get(key);
-        if (session == null) {
+        var users = jdbcTemplate.query(
+                FIND_USER,
+                (resultSet, rowNumber) -> new AuthenticatedUser(
+                        resultSet.getLong("user_id"),
+                        resultSet.getString("name"),
+                        resultSet.getString("email"),
+                        resultSet.getString("role")
+                ),
+                key
+        );
+        if (users.isEmpty()) {
+            jdbcTemplate.update(
+                    "DELETE FROM auth_sessions WHERE token_hash = ?",
+                    key
+            );
             return Optional.empty();
         }
-        if (!session.expiresAt().isAfter(Instant.now())) {
-            sessions.remove(key, session);
-            return Optional.empty();
-        }
-        return Optional.of(session.user());
+        return Optional.of(users.get(0));
     }
 
     public boolean revoke(String token) {
         if (token == null || token.isBlank() || token.length() > 512) {
             return false;
         }
-        return sessions.remove(digest(token)) != null;
+        return jdbcTemplate.update(
+                "DELETE FROM auth_sessions WHERE token_hash = ?",
+                digest(token)
+        ) > 0;
     }
 
     private String digest(String token) {
@@ -76,8 +106,5 @@ public class SessionTokenService {
     }
 
     public record IssuedToken(String value, Instant expiresAt) {
-    }
-
-    private record Session(AuthenticatedUser user, Instant expiresAt) {
     }
 }

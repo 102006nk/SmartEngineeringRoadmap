@@ -45,6 +45,52 @@ public class AuthenticationApiService {
         );
     }
 
+    public CompletableFuture<AuthSession> restoreSession(
+            AuthSessionStore.StoredSession storedSession) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + "/session"))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Accept", "application/json")
+                .header(
+                        "Authorization",
+                        "Bearer " + storedSession.accessToken()
+                )
+                .GET()
+                .build();
+        return httpClient.sendAsync(
+                        request,
+                        HttpResponse.BodyHandlers.ofString()
+                )
+                .thenApply(response -> {
+                    if (response.statusCode() == 401) {
+                        throw new CompletionException(
+                                new InvalidSessionException()
+                        );
+                    }
+                    if (response.statusCode() != 200) {
+                        throw new CompletionException(errorFor(response));
+                    }
+                    try {
+                        JsonNode user = objectMapper.readTree(response.body());
+                        return new AuthSession(
+                                storedSession.accessToken(),
+                                user.path("userId").asLong(),
+                                user.path("name").asText(),
+                                user.path("email").asText(),
+                                user.path("role").asText(),
+                                storedSession.expiresAt()
+                        );
+                    } catch (IOException | RuntimeException exception) {
+                        throw new CompletionException(
+                                new IOException(
+                                        "The saved authentication response was invalid.",
+                                        exception
+                                )
+                        );
+                    }
+                });
+    }
+
     public CompletableFuture<Void> logout(AuthSession session) {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + "/logout"))
@@ -137,5 +183,12 @@ public class AuthenticationApiService {
             String name,
             String email,
             String password) {
+    }
+
+    public static final class InvalidSessionException extends IOException {
+
+        private InvalidSessionException() {
+            super("The saved session has expired or is no longer valid.");
+        }
     }
 }

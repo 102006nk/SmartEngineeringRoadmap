@@ -17,6 +17,9 @@ public record AuthSession(
         if (userId <= 0) {
             throw new IllegalArgumentException("A valid user ID is required.");
         }
+        if (expiresAt == null) {
+            throw new IllegalArgumentException("A session expiration is required.");
+        }
     }
 
     @Override

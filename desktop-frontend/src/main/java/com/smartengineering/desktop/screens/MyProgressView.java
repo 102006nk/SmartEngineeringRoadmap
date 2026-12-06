@@ -6,17 +6,23 @@ import com.smartengineering.desktop.service.DashboardApiService.ProgressSummary;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 public class MyProgressView {
 
     private final DashboardApiService apiClient;
 
     public MyProgressView(DashboardApiService apiClient) {
-        this.apiClient = apiClient;
+        this.apiClient = Objects.requireNonNull(apiClient, "apiClient");
     }
 
     public Parent getView() {
@@ -44,9 +50,18 @@ public class MyProgressView {
         progressCards.setHgap(15);
         progressCards.setVgap(15);
 
-        ProgressCard roadmap = createProgressCard("Roadmap progress");
-        ProgressCard tasks = createProgressCard("Study task progress");
-        ProgressCard resources = createProgressCard("Resource progress");
+        ProgressCard roadmap = createProgressCard(
+                "Roadmap progress",
+                apiClient::getRoadmapProgress
+        );
+        ProgressCard tasks = createProgressCard(
+                "Study task progress",
+                apiClient::getTaskProgress
+        );
+        ProgressCard resources = createProgressCard(
+                "Resource progress",
+                apiClient::getResourceProgress
+        );
 
         progressCards.add(roadmap.container, 0, 0);
         progressCards.add(tasks.container, 1, 0);
@@ -73,23 +88,16 @@ public class MyProgressView {
                 heading, description, progressCards, source
         );
 
-        loadProgress(
-                apiClient.getRoadmapProgress(),
-                roadmap
-        );
-        loadProgress(
-                apiClient.getTaskProgress(),
-                tasks
-        );
-        loadProgress(
-                apiClient.getResourceProgress(),
-                resources
-        );
+        loadProgress(roadmap);
+        loadProgress(tasks);
+        loadProgress(resources);
 
         return content;
     }
 
-    private ProgressCard createProgressCard(String title) {
+    private ProgressCard createProgressCard(
+            String title,
+            Supplier<CompletableFuture<ProgressSummary>> request) {
         VBox container = new VBox(12);
         container.setPadding(new Insets(20));
         container.setStyle(
@@ -118,47 +126,119 @@ public class MyProgressView {
                 "-fx-text-fill: #64748B;"
         );
 
-        container.getChildren().addAll(titleLabel, percentage, counts);
-        return new ProgressCard(container, percentage, counts);
+        ProgressIndicator loadingIndicator = new ProgressIndicator();
+        loadingIndicator.setMaxSize(22, 22);
+
+        Button retryButton = new Button("Retry");
+        retryButton.setVisible(false);
+        retryButton.setManaged(false);
+
+        ProgressCard card = new ProgressCard(
+                container,
+                percentage,
+                counts,
+                loadingIndicator,
+                retryButton,
+                request
+        );
+        retryButton.setOnAction(event -> loadProgress(card));
+        container.getChildren().addAll(
+                titleLabel,
+                percentage,
+                counts,
+                loadingIndicator,
+                retryButton
+        );
+        return card;
     }
 
-    private void loadProgress(
-            java.util.concurrent.CompletableFuture<ProgressSummary> request,
-            ProgressCard card) {
+    private void loadProgress(ProgressCard card) {
+        if (card.requestInProgress) {
+            return;
+        }
 
-        request.thenAccept(summary -> Platform.runLater(() -> {
-            card.percentage.setText(
-                    String.format("%.1f%%", summary.completionPercentage())
+        card.requestInProgress = true;
+        card.loadingIndicator.setVisible(true);
+        card.loadingIndicator.setManaged(true);
+        card.retryButton.setVisible(false);
+        card.retryButton.setManaged(false);
+        card.counts.setText("Loading progress...");
+
+        CompletableFuture<ProgressSummary> request;
+        try {
+            request = Objects.requireNonNull(
+                    card.request.get(),
+                    "The progress request was not created."
             );
-            card.counts.setText(
-                    summary.completedItems() + " completed · " +
-                            summary.pendingItems() + " pending · " +
-                            summary.totalItems() + " total"
-            );
-        })).exceptionally(error -> {
-            Platform.runLater(() -> {
-                card.percentage.setText("Unavailable");
-                card.counts.setText(
-                        "Progress data could not be loaded. Check the backend."
+        } catch (RuntimeException error) {
+            showProgressError(card, DashboardApiService.userMessage(error));
+            return;
+        }
+
+        request.whenComplete((summary, error) -> Platform.runLater(() -> {
+            card.requestInProgress = false;
+            card.loadingIndicator.setVisible(false);
+            card.loadingIndicator.setManaged(false);
+
+            if (error != null) {
+                showProgressError(
+                        card,
+                        DashboardApiService.userMessage(error)
                 );
-            });
-            error.printStackTrace();
-            return null;
-        });
+            } else if (summary == null) {
+                showProgressError(
+                        card,
+                        "The server returned an invalid progress response."
+                );
+            } else {
+                card.percentage.setText(
+                        String.format(
+                                "%.1f%%",
+                                summary.completionPercentage()
+                        )
+                );
+                card.counts.setText(summary.totalItems() == 0
+                        ? "No progress data available yet."
+                        : summary.completedItems() + " completed · " +
+                                summary.pendingItems() + " pending · " +
+                                summary.totalItems() + " total");
+            }
+        }));
+    }
+
+    private void showProgressError(ProgressCard card, String message) {
+        card.requestInProgress = false;
+        card.loadingIndicator.setVisible(false);
+        card.loadingIndicator.setManaged(false);
+        card.percentage.setText("Unavailable");
+        card.counts.setText(message);
+        card.retryButton.setDisable(false);
+        card.retryButton.setVisible(true);
+        card.retryButton.setManaged(true);
     }
 
     private static final class ProgressCard {
         private final VBox container;
         private final Label percentage;
         private final Label counts;
+        private final ProgressIndicator loadingIndicator;
+        private final Button retryButton;
+        private final Supplier<CompletableFuture<ProgressSummary>> request;
+        private boolean requestInProgress;
 
         private ProgressCard(
                 VBox container,
                 Label percentage,
-                Label counts) {
+                Label counts,
+                ProgressIndicator loadingIndicator,
+                Button retryButton,
+                Supplier<CompletableFuture<ProgressSummary>> request) {
             this.container = container;
             this.percentage = percentage;
             this.counts = counts;
+            this.loadingIndicator = loadingIndicator;
+            this.retryButton = retryButton;
+            this.request = request;
         }
     }
 }

@@ -1,3 +1,14 @@
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash CHAR(64) NOT NULL,
+    user_id INT NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (token_hash),
+    CONSTRAINT fk_auth_sessions_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON DELETE CASCADE,
+    INDEX idx_auth_sessions_expiration (expires_at)
+);
+
 CREATE TABLE IF NOT EXISTS study_schedules (
     schedule_id INT NOT NULL AUTO_INCREMENT,
     user_id INT NOT NULL,

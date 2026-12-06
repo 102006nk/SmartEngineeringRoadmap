@@ -36,6 +36,7 @@ import java.util.List;
 @Validated
 @RestController
 @RequestMapping("/api/study-schedules")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class StudyScheduleController {
 
     private final StudyScheduleService studyScheduleService;

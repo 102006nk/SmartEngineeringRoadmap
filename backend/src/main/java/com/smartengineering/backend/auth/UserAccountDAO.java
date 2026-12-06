@@ -9,6 +9,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@org.springframework.context.annotation.Profile("!roadmap")
 public class UserAccountDAO {
 
     private final JdbcTemplate jdbcTemplate;

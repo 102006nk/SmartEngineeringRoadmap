@@ -10,12 +10,12 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
+@org.springframework.context.annotation.Profile("!roadmap")
 public class StudyScheduleDAO {
 
     private static final String SELECT_COLUMNS = """
@@ -115,7 +115,7 @@ public class StudyScheduleDAO {
                                  start_time, end_time, status)
                             VALUES (?, ?, ?, ?, ?, ?, ?)
                             """,
-                    Statement.RETURN_GENERATED_KEYS
+                    new String[]{"SCHEDULE_ID"}
             );
             statement.setLong(1, userId);
             statement.setString(2, request.title().trim());

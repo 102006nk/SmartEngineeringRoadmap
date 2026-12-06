@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/dashboard")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class AdminDashboardController {
 
     private final AdminDashboardService adminDashboardService;

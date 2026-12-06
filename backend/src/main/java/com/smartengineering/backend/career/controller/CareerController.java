@@ -11,6 +11,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/careers")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class CareerController {
 
     private final CareerService careerService;

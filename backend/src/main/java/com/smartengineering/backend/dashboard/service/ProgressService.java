@@ -6,6 +6,7 @@ import com.smartengineering.backend.dashboard.model.ProgressSummary;
 import org.springframework.stereotype.Service;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class ProgressService {
 
     private final DashboardDAO dashboardDAO;

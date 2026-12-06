@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 @Repository
+@org.springframework.context.annotation.Profile("!roadmap")
 public class RoadmapDAO {
 
     private static final String FIND_ROADMAPS_FOR_USER = """

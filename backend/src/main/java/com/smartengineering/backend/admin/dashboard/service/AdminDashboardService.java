@@ -6,6 +6,7 @@ import com.smartengineering.backend.admin.dashboard.model.AdminOverviewDTO;
 import org.springframework.stereotype.Service;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class AdminDashboardService {
 
     private final AdminDashboardDAO adminDashboardDAO;

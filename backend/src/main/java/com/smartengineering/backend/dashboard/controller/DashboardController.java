@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/dashboard")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class DashboardController {
 
     private final DashboardService dashboardService;

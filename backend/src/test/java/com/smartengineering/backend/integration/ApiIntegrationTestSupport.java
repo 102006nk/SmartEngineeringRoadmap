@@ -135,6 +135,7 @@ abstract class ApiIntegrationTestSupport {
 
     protected long createCareer(String name, String description) {
         return insertId(
+                "CAREER_ID",
                 "INSERT INTO careers (career_name, description) VALUES (?, ?)",
                 name,
                 description
@@ -143,6 +144,7 @@ abstract class ApiIntegrationTestSupport {
 
     protected long createRoadmap(long userId, String title) {
         return insertId(
+                "ROADMAP_ID",
                 "INSERT INTO roadmaps (user_id, roadmap_title) VALUES (?, ?)",
                 userId,
                 title
@@ -154,6 +156,7 @@ abstract class ApiIntegrationTestSupport {
             String type,
             String url) {
         return insertId(
+                "RESOURCE_ID",
                 """
                         INSERT INTO learning_resources
                             (resource_title, resource_type, resource_url,
@@ -192,12 +195,15 @@ abstract class ApiIntegrationTestSupport {
         careerIds.add(careerId);
     }
 
-    private long insertId(String sql, Object... values) {
+    private long insertId(
+            String generatedKeyColumn,
+            String sql,
+            Object... values) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             var statement = connection.prepareStatement(
                     sql,
-                    Statement.RETURN_GENERATED_KEYS
+                    new String[]{generatedKeyColumn}
             );
             for (int index = 0; index < values.length; index++) {
                 statement.setObject(index + 1, values[index]);

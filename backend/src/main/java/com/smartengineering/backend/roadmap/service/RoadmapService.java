@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class RoadmapService {
 
     private final RoadmapDAO roadmapDAO;

@@ -33,7 +33,7 @@ class AuthenticationIntegrationTests extends ApiIntegrationTestSupport {
         jdbcTemplate.update(
                 """
                         UPDATE auth_sessions
-                        SET expires_at = CURRENT_TIMESTAMP - INTERVAL 1 SECOND
+                        SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1' SECOND
                         WHERE user_id = ?
                         """,
                 account.userId()

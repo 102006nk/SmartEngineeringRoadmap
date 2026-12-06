@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
+@org.springframework.context.annotation.Profile("!roadmap")
 public class LearningResourceDAO {
 
     private static final String FIND_RESOURCES_FOR_USER = """
@@ -34,10 +35,10 @@ public class LearningResourceDAO {
             INSERT INTO student_resource_progress
                 (user_id, resource_id, is_bookmarked,
                  completion_status, last_accessed)
-            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) AS new_progress
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON DUPLICATE KEY UPDATE
-                is_bookmarked = new_progress.is_bookmarked,
-                completion_status = new_progress.completion_status,
+                is_bookmarked = VALUES(is_bookmarked),
+                completion_status = VALUES(completion_status),
                 last_accessed = CURRENT_TIMESTAMP
             """;
 

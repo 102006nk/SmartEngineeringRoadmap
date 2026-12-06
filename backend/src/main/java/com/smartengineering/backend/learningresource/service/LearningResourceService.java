@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class LearningResourceService {
 
     private final LearningResourceDAO learningResourceDAO;

@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class SessionTokenService {
 
     private static final Duration TOKEN_LIFETIME = Duration.ofMinutes(30);

@@ -24,6 +24,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
+@org.springframework.context.annotation.Profile("!roadmap")
 public class SecurityConfiguration {
 
     @Bean

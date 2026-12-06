@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class AuthController {
 
     private final AuthService authService;

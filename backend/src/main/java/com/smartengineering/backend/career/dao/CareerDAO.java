@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
+@org.springframework.context.annotation.Profile("!roadmap")
 public class CareerDAO {
 
     private static final String FIND_ALL_CAREERS = """

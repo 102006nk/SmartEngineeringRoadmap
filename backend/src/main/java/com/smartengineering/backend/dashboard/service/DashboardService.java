@@ -5,6 +5,7 @@ import com.smartengineering.backend.dashboard.model.DashboardSummary;
 import org.springframework.stereotype.Service;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class DashboardService {
 
     private final DashboardDAO dashboardDAO;

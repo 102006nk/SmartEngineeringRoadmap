@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class StudyScheduleService {
 
     private final StudyScheduleDAO studyScheduleDAO;

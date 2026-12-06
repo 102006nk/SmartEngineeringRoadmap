@@ -16,6 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/roadmaps")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class RoadmapController {
 
     private final RoadmapService roadmapService;

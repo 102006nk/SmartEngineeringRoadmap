@@ -870,7 +870,7 @@ class BackendApplicationTests {
 							INSERT INTO roadmaps (user_id, roadmap_title)
 							VALUES (?, ?)
 							""",
-					Statement.RETURN_GENERATED_KEYS
+					new String[]{"ROADMAP_ID"}
 			);
 			statement.setLong(1, userId);
 			statement.setString(2, "Progress isolation test");

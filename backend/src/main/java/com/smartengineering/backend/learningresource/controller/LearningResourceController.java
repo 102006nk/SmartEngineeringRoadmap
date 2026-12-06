@@ -25,6 +25,7 @@ import java.util.List;
 @Validated
 @RestController
 @RequestMapping("/api/resources")
+@org.springframework.context.annotation.Profile("!roadmap")
 public class LearningResourceController {
 
     private final LearningResourceService learningResourceService;

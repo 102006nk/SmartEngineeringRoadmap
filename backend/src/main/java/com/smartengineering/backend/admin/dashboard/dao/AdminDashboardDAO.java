@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@org.springframework.context.annotation.Profile("!roadmap")
 public class AdminDashboardDAO {
 
     private static final String FIND_OVERVIEW = """

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@org.springframework.context.annotation.Profile("!roadmap")
 public class AuthService {
 
     private static final String INVALID_CREDENTIALS =

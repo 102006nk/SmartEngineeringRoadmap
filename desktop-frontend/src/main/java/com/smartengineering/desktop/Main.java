@@ -15,6 +15,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import java.util.Optional;
+import java.util.Objects;
 
 public class Main extends Application {
 
@@ -28,9 +29,7 @@ public class Main extends Application {
     public void start(Stage stage) {
         this.stage = stage;
         authService = new AuthenticationApiService();
-        stage.setTitle(
-                "Smart Engineering Roadmap and Resource Scheduler"
-        );
+        stage.setTitle("Pathfinder | Smart Engineering Roadmap");
         stage.setOnCloseRequest(event -> {
             if (logoutInProgress) {
                 event.consume();
@@ -64,22 +63,39 @@ public class Main extends Application {
     private void showLogin() {
         LoginView login = new LoginView(
                 authService,
-                this::showDashboard
+                this::showDashboard,
+                this::focusMainStage
         );
         stage.setMinWidth(480);
         stage.setMinHeight(520);
-        stage.setScene(new Scene(login.getView(), 560, 600));
+        Scene scene = new Scene(login.getView(), 1240, 800);
+        applyTheme(scene);
+        stage.setScene(scene);
+    }
+
+    private void focusMainStage() {
+        Platform.runLater(() -> {
+            if (stage.isIconified()) {
+                stage.setIconified(false);
+            }
+            stage.setAlwaysOnTop(true);
+            try {
+                stage.toFront();
+                stage.requestFocus();
+            } finally {
+                stage.setAlwaysOnTop(false);
+            }
+        });
     }
 
     private void showRestoringSession() {
         Label message = new Label("Restoring your sign-in...");
-        message.setStyle(
-                "-fx-font-size: 15px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        message.getStyleClass().add("body-muted");
         StackPane content = new StackPane(message);
-        content.setStyle("-fx-background-color: #F4F6FB;");
-        stage.setScene(new Scene(content, 560, 600));
+        content.getStyleClass().add("login-root");
+        Scene scene = new Scene(content, 560, 620);
+        applyTheme(scene);
+        stage.setScene(scene);
     }
 
     private void finishSessionRestore(AuthSession session, Throwable error) {
@@ -119,7 +135,12 @@ public class Main extends Application {
         );
         stage.setMinWidth(950);
         stage.setMinHeight(650);
-        stage.setScene(new Scene(dashboard.getView(), 1200, 750));
+        Scene scene = new Scene(dashboard.getView(), 1240, 800);
+        applyTheme(scene);
+        stage.setScene(scene);
+        stage.show();
+        stage.toFront();
+        stage.requestFocus();
         try {
             sessionStore.save(session);
         } catch (RuntimeException exception) {
@@ -196,6 +217,13 @@ public class Main extends Application {
                 ? "Check the backend connection and try again."
                 : cause.getMessage());
         alert.showAndWait();
+    }
+
+    private void applyTheme(Scene scene) {
+        scene.getStylesheets().add(Objects.requireNonNull(
+                getClass().getResource("/styles.css"),
+                "Pathfinder stylesheet is missing"
+        ).toExternalForm());
     }
 
     public static void main(String[] args) {

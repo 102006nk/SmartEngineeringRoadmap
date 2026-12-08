@@ -12,7 +12,15 @@ public record AuthResponse(
             long userId,
             String name,
             String email,
-            String role
+            String role,
+            String avatarUrl
     ) {
+        public UserProfile(
+                long userId,
+                String name,
+                String email,
+                String role) {
+            this(userId, name, email, role, null);
+        }
     }
 }

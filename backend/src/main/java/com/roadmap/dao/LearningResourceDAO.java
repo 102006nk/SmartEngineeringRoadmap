@@ -14,8 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import com.roadmap.model.LearningResource;
 
-@Repository
-@org.springframework.context.annotation.Profile("roadmap")
+@Repository("legacyLearningResourceDAO")
 public class LearningResourceDAO {
     private final JdbcTemplate jdbcTemplate;
     private volatile Boolean skillIdColumnAvailable;

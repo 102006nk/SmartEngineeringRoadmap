@@ -19,9 +19,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@RestController("legacyRoadmapController")
 @RequestMapping("/api")
-@org.springframework.context.annotation.Profile("roadmap")
 public class RoadmapController {
     private final CareerRoadmapApiService service;
 

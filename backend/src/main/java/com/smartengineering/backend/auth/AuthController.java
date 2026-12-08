@@ -7,10 +7,11 @@ import com.smartengineering.backend.auth.dto.RegisterRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -23,9 +24,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final GoogleIdentityVerifier googleIdentityVerifier;
+    private final GitHubIdentityVerifier gitHubIdentityVerifier;
+    private final GmailIdentityVerifier gmailIdentityVerifier;
+    private final GmailConnectionService gmailConnectionService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(
+            AuthService authService,
+            GoogleIdentityVerifier googleIdentityVerifier,
+            GitHubIdentityVerifier gitHubIdentityVerifier,
+            GmailIdentityVerifier gmailIdentityVerifier,
+            GmailConnectionService gmailConnectionService) {
         this.authService = authService;
+        this.googleIdentityVerifier = googleIdentityVerifier;
+        this.gitHubIdentityVerifier = gitHubIdentityVerifier;
+        this.gmailIdentityVerifier = gmailIdentityVerifier;
+        this.gmailConnectionService = gmailConnectionService;
     }
 
     @PostMapping("/login")
@@ -40,6 +54,66 @@ public class AuthController {
                 .body(authService.register(request));
     }
 
+    @PostMapping("/google")
+    public AuthResponse googleLogin(
+            @Valid @RequestBody GoogleAuthorizationRequest request) {
+        return authService.loginWithGoogle(googleIdentityVerifier.verify(request));
+    }
+
+    @PostMapping("/github")
+    public AuthResponse githubLogin(
+            @Valid @RequestBody GitHubAuthorizationRequest request) {
+        return authService.loginWithGitHub(
+                gitHubIdentityVerifier.verify(request));
+    }
+
+    @PostMapping("/github/connect")
+    public GitHubConnectionResponse connectGitHub(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody GitHubAuthorizationRequest request) {
+        return authService.connectGitHub(
+                user.userId(),
+                gitHubIdentityVerifier.verify(request));
+    }
+
+    @GetMapping("/github")
+    public GitHubConnectionResponse githubStatus(
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return authService.gitHubConnectionStatus(user.userId());
+    }
+
+    @DeleteMapping("/github")
+    public ResponseEntity<Void> disconnectGitHub(
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        authService.disconnectGitHub(user.userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/gmail")
+    public GmailConnectionResponse connectGmail(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @Valid @RequestBody GoogleAuthorizationRequest request) {
+        requireStudent(user);
+        return gmailConnectionService.connect(
+                user.userId(),
+                gmailIdentityVerifier.verifyGmail(request));
+    }
+
+    @GetMapping("/gmail")
+    public GmailConnectionResponse gmailStatus(
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        requireStudent(user);
+        return gmailConnectionService.status(user.userId());
+    }
+
+    @DeleteMapping("/gmail")
+    public ResponseEntity<Void> disconnectGmail(
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        requireStudent(user);
+        gmailConnectionService.disconnect(user.userId());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/session")
     public AuthResponse.UserProfile currentSession(
             @AuthenticationPrincipal AuthenticatedUser user) {
@@ -47,7 +121,8 @@ public class AuthController {
                 user.userId(),
                 user.name(),
                 user.email(),
-                user.role()
+                user.role(),
+                authService.avatarUrlForUser(user.userId())
         );
     }
 
@@ -56,5 +131,13 @@ public class AuthController {
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         authService.logout(authorization);
         return ResponseEntity.noContent().build();
+    }
+
+    private static void requireStudent(AuthenticatedUser user) {
+        if (user == null || !"STUDENT".equals(user.role())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Gmail can only be connected to student accounts.");
+        }
     }
 }

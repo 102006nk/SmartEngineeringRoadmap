@@ -38,6 +38,24 @@ public class UserAccountDAO {
                 .findFirst();
     }
 
+    public Optional<UserAccount> findByUserId(long userId) {
+        return jdbcTemplate.query(
+                        """
+                                SELECT user_id, name, email, password_hash, role
+                                FROM users
+                                WHERE user_id = ?
+                                """,
+                        (resultSet, rowNumber) -> new UserAccount(
+                                resultSet.getLong("user_id"),
+                                resultSet.getString("name"),
+                                resultSet.getString("email"),
+                                resultSet.getString("password_hash"),
+                                resultSet.getString("role")),
+                        userId)
+                .stream()
+                .findFirst();
+    }
+
     public UserAccount insert(
             String name,
             String email,

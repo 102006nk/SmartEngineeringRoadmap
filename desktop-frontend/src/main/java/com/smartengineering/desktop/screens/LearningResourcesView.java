@@ -37,6 +37,7 @@ public class LearningResourcesView {
     );
 
     private final LearningResourceApiService apiService;
+    private final Runnable onProgressChanged;
     private final BorderPane root;
     private final VBox browseView;
     private final VBox resourceCards;
@@ -54,23 +55,30 @@ public class LearningResourcesView {
     private Label detailsStatusLabel;
 
     public LearningResourcesView(AuthSession session) {
+        this(session, () -> {
+        });
+    }
+
+    public LearningResourcesView(AuthSession session, Runnable onProgressChanged) {
         apiService = new LearningResourceApiService(session);
+        this.onProgressChanged = java.util.Objects.requireNonNull(
+                onProgressChanged,
+                "onProgressChanged"
+        );
         root = new BorderPane();
-        root.setStyle("-fx-background-color: #F4F6FB;");
+        root.getStyleClass().add("screen-root");
 
         browseView = new VBox(20);
-        browseView.setPadding(new Insets(35));
-        browseView.setStyle("-fx-background-color: #F4F6FB;");
+        browseView.setPadding(new Insets(27, 30, 36, 30));
+        browseView.getStyleClass().add("page-content");
 
         resourceCards = new VBox(14);
         statusLabel = new Label("Loading learning resources...");
         statusLabel.setWrapText(true);
-        statusLabel.setStyle(
-                "-fx-font-size: 13px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        statusLabel.getStyleClass().add("body-muted");
 
         refreshButton = new Button("Refresh");
+        refreshButton.getStyleClass().add("secondary-button");
         refreshButton.setOnAction(event -> loadResources());
 
         typeFilter = new ComboBox<>();
@@ -90,20 +98,13 @@ public class LearningResourcesView {
 
     private void buildBrowseView() {
         Label heading = new Label("Learning Resources");
-        heading.setStyle(
-                "-fx-font-size: 27px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        heading.getStyleClass().add("page-title");
 
         Label description = new Label(
                 "Browse resources, review details, and track your learning."
         );
         description.setWrapText(true);
-        description.setStyle(
-                "-fx-font-size: 14px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        description.getStyleClass().add("page-subtitle");
 
         HBox controls = new HBox(
                 12,
@@ -111,17 +112,14 @@ public class LearningResourcesView {
                 typeFilter,
                 refreshButton
         );
-        controls.setStyle(
-                "-fx-padding: 12;" +
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 8;"
-        );
+        controls.setPadding(new Insets(12));
+        controls.getStyleClass().add("control-bar");
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 
         ScrollPane resourceScrollPane = new ScrollPane(resourceCards);
         resourceScrollPane.setFitToWidth(true);
         resourceScrollPane.setPannable(true);
-        resourceScrollPane.setStyle("-fx-background-color: transparent;");
+        resourceScrollPane.getStyleClass().add("scroll-pane");
         VBox.setVgrow(resourceScrollPane, Priority.ALWAYS);
 
         browseView.getChildren().addAll(
@@ -193,18 +191,11 @@ public class LearningResourcesView {
     private VBox createResourceCard(LearningResource resource) {
         VBox card = new VBox(10);
         card.setPadding(new Insets(20));
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        card.getStyleClass().add("surface-card");
 
         Label title = new Label(resource.resourceTitle());
         title.setWrapText(true);
-        title.setStyle(
-                "-fx-font-size: 18px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        title.getStyleClass().add("card-title");
 
         Label typeAndDifficulty = createMetadataLabel(
                 "Type: " + displayOr(resource.resourceType(), "Not available") +
@@ -219,6 +210,7 @@ public class LearningResourcesView {
         );
 
         Button detailsButton = new Button("View Details");
+        detailsButton.getStyleClass().add("secondary-button");
         detailsButton.setOnAction(event -> showDetails(resource));
 
         card.getChildren().addAll(
@@ -235,26 +227,19 @@ public class LearningResourcesView {
         selectedResource = resource;
 
         VBox details = new VBox(18);
-        details.setPadding(new Insets(35));
-        details.setStyle("-fx-background-color: #F4F6FB;");
+        details.setPadding(new Insets(27, 30, 36, 30));
+        details.getStyleClass().add("page-content");
 
         Button backButton = new Button("Back to resources");
         backButton.setOnAction(event -> root.setCenter(browseView));
 
         Label heading = new Label(resource.resourceTitle());
         heading.setWrapText(true);
-        heading.setStyle(
-                "-fx-font-size: 27px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        heading.getStyleClass().add("page-title");
 
         VBox informationCard = new VBox(11);
         informationCard.setPadding(new Insets(22));
-        informationCard.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        informationCard.getStyleClass().add("surface-card");
         informationCard.getChildren().addAll(
                 createDetailLabel("Type", displayOr(
                         resource.resourceType(), "Not available"
@@ -288,24 +273,17 @@ public class LearningResourcesView {
 
         ScrollPane detailsScrollPane = new ScrollPane(details);
         detailsScrollPane.setFitToWidth(true);
-        detailsScrollPane.setStyle("-fx-background-color: transparent;");
+        detailsScrollPane.getStyleClass().add("scroll-pane");
         root.setCenter(detailsScrollPane);
     }
 
     private VBox createProgressCard(LearningResource resource) {
         VBox card = new VBox(12);
         card.setPadding(new Insets(22));
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        card.getStyleClass().add("surface-card");
 
         Label heading = new Label("Your progress");
-        heading.setStyle(
-                "-fx-font-size: 17px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        heading.getStyleClass().add("section-title");
 
         lastAccessedLabel = createMetadataLabel(
                 "Last accessed: " +
@@ -316,6 +294,7 @@ public class LearningResourcesView {
         bookmarkButton = new Button(
                 resource.isBookmarked() ? "Remove bookmark" : "Bookmark"
         );
+        bookmarkButton.getStyleClass().add("text-button");
         bookmarkButton.setOnAction(event -> saveProgress(
                 !selectedResource.isBookmarked(),
                 selectedCompletionStatus(),
@@ -330,6 +309,7 @@ public class LearningResourcesView {
         );
 
         saveCompletionButton = new Button("Save completion status");
+        saveCompletionButton.getStyleClass().add("primary-button");
         saveCompletionButton.setOnAction(event -> saveProgress(
                 selectedResource.isBookmarked(),
                 selectedCompletionStatus(),
@@ -338,6 +318,7 @@ public class LearningResourcesView {
         ));
 
         openResourceButton = new Button("Open resource in browser");
+        openResourceButton.getStyleClass().add("secondary-button");
         openResourceButton.setDisable(!hasText(resource.resourceUrl()));
         openResourceButton.setOnAction(event -> openResourceInBrowser());
 
@@ -414,6 +395,7 @@ public class LearningResourcesView {
             detailsStatusLabel.setText(successMessage);
             setDetailStatusStyle(false);
             renderResources();
+            onProgressChanged.run();
         }));
     }
 
@@ -550,20 +532,14 @@ public class LearningResourcesView {
     private Label createMetadataLabel(String text) {
         Label label = new Label(text);
         label.setWrapText(true);
-        label.setStyle(
-                "-fx-font-size: 12px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        label.getStyleClass().add("body-muted");
         return label;
     }
 
     private Label createBodyLabel(String text) {
         Label label = new Label(text);
         label.setWrapText(true);
-        label.setStyle(
-                "-fx-font-size: 13px;" +
-                "-fx-text-fill: #475569;"
-        );
+        label.getStyleClass().add("body-muted");
         return label;
     }
 

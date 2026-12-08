@@ -1,5 +1,8 @@
 DROP TABLE IF EXISTS study_schedules;
 DROP TABLE IF EXISTS auth_sessions;
+DROP TABLE IF EXISTS github_identities;
+DROP TABLE IF EXISTS gmail_connections;
+DROP TABLE IF EXISTS google_identities;
 DROP TABLE IF EXISTS study_tasks;
 DROP TABLE IF EXISTS student_resource_progress;
 DROP TABLE IF EXISTS student_skills;
@@ -40,8 +43,42 @@ CREATE TABLE users (
     user_id INTEGER AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255),
     role VARCHAR(20) NOT NULL DEFAULT 'STUDENT'
+);
+
+CREATE TABLE google_identities (
+    google_sub VARCHAR(255) NOT NULL PRIMARY KEY,
+    user_id INTEGER NOT NULL UNIQUE,
+    avatar_url VARCHAR(1000),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_google_identity_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE github_identities (
+    github_user_id VARCHAR(128) NOT NULL PRIMARY KEY,
+    user_id INTEGER NOT NULL UNIQUE,
+    github_login VARCHAR(255) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    avatar_url VARCHAR(1000),
+    encrypted_access_token CLOB,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_github_identity_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE TABLE gmail_connections (
+    user_id INTEGER NOT NULL PRIMARY KEY,
+    google_sub VARCHAR(255) NOT NULL UNIQUE,
+    email VARCHAR(150) NOT NULL,
+    encrypted_access_token CLOB NOT NULL,
+    encrypted_refresh_token CLOB NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_gmail_connection_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE CASCADE
 );
 
 CREATE TABLE careers (

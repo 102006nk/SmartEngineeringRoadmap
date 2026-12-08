@@ -4,11 +4,24 @@ The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production
 
 ## Database setup and safety
 
-`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 13 tables and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
+`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 16 tables, including the provider identity and Gmail connection tables, and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
 
 The script does not alter a table that already exists, so it is safe to rerun for its table/seed setup but will not repair an older or partially migrated schema. Back up the database before any schema change. For a fresh database, create the schema first, then run `database/database.sql` against it.
 
-`V2__roadmap_scheduling_metadata.sql` and `V3__study_task_roadmap_item_link.sql` are one-time migrations for older schemas only. Before applying either, inspect the target columns, indexes, and foreign keys. Apply V2 only when all of its objects are absent, and V3 only when `study_tasks.roadmap_item_id` and its related index/foreign key are absent. If a migration is partially applied or any object already exists, do not run the whole file; reconcile the remaining objects individually after a backup. Never apply migrations automatically or reapply them to the supplied current schema.
+`V2__roadmap_scheduling_metadata.sql`, `V3__study_task_roadmap_item_link.sql`, and `V4__google_oauth_identities.sql` are one-time migrations for older schemas only. Before applying one, inspect the target columns, indexes, and foreign keys. Apply V2 only when all of its objects are absent, V3 only when `study_tasks.roadmap_item_id` and its related index/foreign key are absent, and V4 only when `password_hash` is non-nullable and `google_identities` does not exist. `V5__github_oauth_identities.sql` creates the GitHub identity table; `V6__gmail_connections.sql` creates the Gmail token table; `V7__google_identity_avatar.sql` adds the Google profile-image column. Apply each only when its objects are absent. If a migration is partially applied or any object already exists, do not run the whole file; reconcile the remaining objects individually after a backup. Never apply migrations automatically or reapply them to the supplied current schema.
+
+`V9__ensure_authentication_schema.sql` is an idempotent auth-schema repair for
+existing databases. It ensures `users.password_hash` is nullable and ensures
+the Google/GitHub identity, Gmail connection, and `auth_sessions` tables exist;
+it also adds `google_identities.avatar_url` if that column is missing. Back up
+the database, then run it from the repository root in Command Prompt:
+
+```cmd
+mysql -u roadmap_app -p smart_engineering_roadmap < database\migrations\V9__ensure_authentication_schema.sql
+```
+
+Replace `roadmap_app` or the database name if your local datasource settings
+use different values. The `-p` option prompts for the MySQL password.
 
 Inspect the live schema with MySQL before deciding whether a legacy migration is
 needed:
@@ -33,44 +46,123 @@ mysql -u your_user -p smart_engineering_roadmap < database\database.sql
 
 ## Running the application
 
-The backend requires a stable Base64-encoded `JWT_SECRET` with at least 32
-decoded bytes. Generate it once for the current Windows user, then reuse it
-across backend restarts. In a PowerShell window at the repository root:
+The legacy `roadmap` Spring profile uses a stable Base64-encoded `JWT_SECRET`
+with at least 32 decoded bytes. The default profile used by the desktop client
+uses database-backed bearer sessions and does not require `JWT_SECRET`. In a
+PowerShell window at the repository root, configure the database and leave the
+window open for backend startup:
 
 ```powershell
-if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("JWT_SECRET", "User"))) {
-    $bytes = New-Object byte[] 32
-    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    $rng.GetBytes($bytes)
-    $rng.Dispose()
-    [Environment]::SetEnvironmentVariable("JWT_SECRET", [Convert]::ToBase64String($bytes), "User")
-}
-$env:JWT_SECRET = [Environment]::GetEnvironmentVariable("JWT_SECRET", "User")
 $env:ROADMAP_DB_URL = "jdbc:mysql://localhost:3306/smart_engineering_roadmap"
 $env:ROADMAP_DB_USERNAME = "<database-user>"
 $env:ROADMAP_DB_PASSWORD = "<database-password>"
+```
+
+For Google sign-in, configure the same Desktop OAuth client ID in both
+processes. In the backend PowerShell window, set the ID and the client secret
+before starting Spring Boot:
+
+```powershell
+$env:GOOGLE_OAUTH_CLIENT_ID = "<installed.client_id>"
+$env:GOOGLE_OAUTH_CLIENT_SECRET = "<installed.client_secret>"
+$env:GITHUB_OAUTH_CLIENT_ID = "<github-oauth-app-client-id>"
+$env:GITHUB_OAUTH_CLIENT_SECRET = "<github-oauth-app-client-secret>"
+$env:OAUTH_TOKEN_ENCRYPTION_KEY = "<base64-encoded-32-byte-random-key>"
 mvn -f backend\pom.xml spring-boot:run
 ```
 
-In a second PowerShell window, launch the JavaFX desktop client:
+In a second PowerShell window, set the client ID (do not set the client secret)
+and launch the JavaFX desktop client:
 
 ```powershell
-mvn -f backend\frontend\pom.xml javafx:run
+$env:GOOGLE_OAUTH_CLIENT_ID = "<installed.client_id>"
+$env:GITHUB_OAUTH_CLIENT_ID = "<github-oauth-app-client-id>"
+mvn -f desktop-frontend\pom.xml javafx:run
 ```
 
-The desktop client defaults to `http://localhost:8080`; set `ROADMAP_API_URL`
-to override it. `MYSQL_URL`, `MYSQL_USER`, and `MYSQL_PASSWORD` are accepted as
-fallback database settings.
+`OAUTH_TOKEN_ENCRYPTION_KEY` is a backend-only AES-256 key used to encrypt
+retained GitHub and Gmail provider tokens. Generate it once and store it in a
+local secret manager or the backend-only environment; keep the same key across
+restarts and backups. Losing it makes already stored provider tokens
+undecryptable:
+
+```powershell
+$generator = [Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$generator.GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+The desktop reads `GOOGLE_OAUTH_CLIENT_ID` directly from its process
+environment. Spring reads the same environment variable as the configured
+Google ID-token audience. The desktop client defaults to `http://localhost:8080`;
+set `ROADMAP_API_URL` to override it. `MYSQL_URL`, `MYSQL_USER`, and
+`MYSQL_PASSWORD` are accepted as fallback database settings.
+
+## Google sign-in configuration
+
+Google sign-in uses a system browser, a loopback callback, state validation,
+and PKCE. Use `installed.client_id` and `installed.client_secret` from the
+Google Desktop OAuth client JSON. Set `GOOGLE_OAUTH_CLIENT_ID` in both the
+backend and desktop process environments. Keep `GOOGLE_OAUTH_CLIENT_SECRET`
+backend-only: set it in the backend process environment, or add these
+properties to `%USERPROFILE%\.smart-engineering-roadmap\application-local.properties`:
+
+```properties
+google.oauth.client-id=<installed.client_id>
+google.oauth.client-secret=<installed.client_secret>
+```
+
+Do not commit the local properties file or put the client secret in desktop
+configuration. On an existing database, back it up and inspect the `users`
+table before applying `database\migrations\V4__google_oauth_identities.sql`
+once. Google-only student accounts have a null `password_hash` and continue to
+authenticate through Google; the existing email/password registration and login
+routes are unchanged.
+
+The loopback page reports sign-in complete only after the backend exchanges the
+authorization code, verifies Google's ID token, and returns a valid Pathfinder
+session. If that exchange fails, the page reports failure and the desktop shows
+the safe backend reason; the callback listener is closed after the result.
+Setting the client ID for Spring Boot does not set it for JavaFX: each process
+must inherit `GOOGLE_OAUTH_CLIENT_ID` before it is launched.
+
+## Gmail and GitHub account connections
+
+Gmail authorization is separate from Google sign-in. Enable the Gmail API in
+the Google Cloud project, configure the OAuth consent screen for
+`openid`, `email`, `profile`, and
+`https://www.googleapis.com/auth/gmail.metadata`, and authorize the app for
+that scope. Pathfinder requests offline access and keeps the access and refresh
+tokens encrypted on the backend; the desktop receives only the connected
+account's email. The metadata scope does not grant message-body access. Gmail
+connection requires the same Google client ID and backend-only secret as
+Google sign-in, plus `OAUTH_TOKEN_ENCRYPTION_KEY`.
+
+GitHub sign-in and account connection use a GitHub OAuth App with
+`read:user user:email`. Set `GITHUB_OAUTH_CLIENT_ID` in the desktop process and
+both `GITHUB_OAUTH_CLIENT_ID` and backend-only
+`GITHUB_OAUTH_CLIENT_SECRET` in the backend process. The backend retrieves the
+verified primary email, encrypts the provider token, and revokes it on
+disconnect. Do not configure OAuth credentials in the desktop client other
+than provider client IDs.
+
+Apply migrations V5 and V6 once to existing databases after checking for
+existing objects. `GET /api/auth/github` and `GET /api/auth/gmail` return
+connection status only; `DELETE` on those paths disconnects the provider.
+Gmail connection uses `POST /api/auth/gmail`; GitHub account linking uses
+`POST /api/auth/github/connect`. Provider access and refresh tokens are never
+returned to Pathfinder's desktop client.
 
 ## Authentication and authorization
 
-`POST /api/auth/register` and `POST /api/auth/login` are public. Registration
-creates a `STUDENT` account; login returns a signed JWT. All other `/api/**`
-routes require `Authorization: Bearer <JWT>`. User-scoped operations derive
-`users.user_id` from the validated JWT, not from a request parameter. Student
-profile creation/update links that same user ID to `student_profiles.user_id`.
-Admin resource mapping routes require the `ADMIN` role; provision admin
-accounts through the existing database/user administration process.
+`POST /api/auth/register`, `/api/auth/login`, and `/api/auth/google` are public.
+Registration creates a `STUDENT` account. Email/password and Google login both
+issue the existing opaque bearer session, whose hash is stored against the
+authenticated `user_id`; user-scoped API access continues to use that session.
+Google accounts are created as students, and an existing account is linked only
+when the verified Google email is authoritative. Admin resource mapping routes
+require the `ADMIN` role; Google sign-in cannot authenticate an admin account.
 
 ## Workflow API
 
@@ -78,7 +170,7 @@ All paths below are under `/api` and require a bearer token unless noted.
 
 | Area | Routes |
 | --- | --- |
-| Authentication | `POST /auth/register`, `POST /auth/login` (public) |
+| Authentication | `POST /auth/register`, `/auth/login`, `/auth/google`, `/auth/github` (public); `POST /auth/github/connect`, `/auth/gmail`, `GET` or `DELETE /auth/github` and `/auth/gmail` (authenticated) |
 | Reference data | `GET /reference/branches`, `/reference/semesters`, `/reference/subjects?branchId=…&semesterId=…`, `/reference/skills`, `/reference/resource-types` |
 | Student profile | `GET /profile`, `PUT /profile` |
 | Student skills | `GET /student-skills`, `PUT /student-skills/{skillId}`, `DELETE /student-skills/{skillId}` |
@@ -122,5 +214,5 @@ Run backend tests with:
 
 ```powershell
 mvn -f backend\pom.xml clean test
-mvn -f backend\frontend\pom.xml clean test
+mvn -f desktop-frontend\pom.xml clean test
 ```

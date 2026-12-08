@@ -9,7 +9,6 @@ import com.roadmap.dao.StudentResourceProgressDAO;
 import com.roadmap.model.StudentResourceProgress;
 
 @Service
-@org.springframework.context.annotation.Profile("roadmap")
 public class ResourceProgressService {
     private final StudentResourceProgressDAO progressDAO;
 

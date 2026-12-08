@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/reference")
-@org.springframework.context.annotation.Profile("roadmap")
 public class ReferenceController {
     private final JdbcTemplate jdbcTemplate;
 

@@ -10,7 +10,6 @@ import org.springframework.stereotype.Repository;
 import com.roadmap.model.StudentResourceProgress;
 
 @Repository
-@org.springframework.context.annotation.Profile("roadmap")
 public class StudentResourceProgressDAO {
     private final JdbcTemplate jdbcTemplate;
 

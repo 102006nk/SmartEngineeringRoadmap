@@ -55,7 +55,9 @@ public class SecurityConfiguration {
                         email.trim().toLowerCase(Locale.ROOT)
                 )
                 .map(account -> User.withUsername(account.email())
-                        .password(account.passwordHash())
+                        .password(account.passwordHash() == null
+                                ? ""
+                                : account.passwordHash())
                         .authorities("ROLE_" + account.role())
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException(
@@ -79,7 +81,9 @@ public class SecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/login",
-                                "/api/auth/register"
+                                "/api/auth/register",
+                                "/api/auth/google",
+                                "/api/auth/github"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
@@ -87,6 +91,18 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")
+                        .requestMatchers(
+                                "/api/dashboard/**",
+                                "/api/profile/**",
+                                "/api/student-skills/**",
+                                "/api/roadmaps/**",
+                                "/api/roadmap-items/**",
+                                "/api/tasks/**",
+                                "/api/study-schedule/**",
+                                "/api/resources/**",
+                                "/api/resource-progress/**",
+                                "/api/study-schedules/**"
+                        ).hasRole("STUDENT")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(

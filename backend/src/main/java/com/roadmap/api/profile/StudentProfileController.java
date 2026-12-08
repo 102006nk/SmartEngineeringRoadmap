@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/profile")
-@org.springframework.context.annotation.Profile("roadmap")
 public class StudentProfileController {
     private final StudentProfileApiService profileService;
 

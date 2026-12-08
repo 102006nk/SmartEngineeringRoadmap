@@ -30,7 +30,6 @@ import com.roadmap.model.StudyTask;
 import com.roadmap.model.Subject;
 
 @Service
-@org.springframework.context.annotation.Profile("roadmap")
 public class StudySchedulerService {
     private static final LocalTime STUDY_DAY_START = LocalTime.of(9, 0);
     private static final LocalTime STUDY_DAY_END = LocalTime.of(22, 0);
@@ -62,8 +61,8 @@ public class StudySchedulerService {
         }
         StudentProfile profile = profileService.getStudentProfile();
         if (profile == null || profile.userId() <= 0) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-                    "No authenticated student profile is available");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Complete your student profile before generating study tasks");
         }
         if (profile.branchId() == null || profile.semesterId() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

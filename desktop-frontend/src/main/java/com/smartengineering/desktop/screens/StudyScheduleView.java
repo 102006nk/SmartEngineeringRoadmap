@@ -53,6 +53,7 @@ public class StudyScheduleView {
             DateTimeFormatter.ofPattern("HH:mm");
 
     private final StudyScheduleApiService apiService;
+    private final Runnable onSchedulesChanged;
     private final BorderPane root;
     private final TableView<StudySchedule> scheduleTable;
     private final DatePicker dateFilter;
@@ -68,9 +69,20 @@ public class StudyScheduleView {
     private long dateFilterRequestVersion;
 
     public StudyScheduleView(AuthSession session) {
+        this(session, () -> {
+        });
+    }
+
+    public StudyScheduleView(
+            AuthSession session,
+            Runnable onSchedulesChanged) {
         apiService = new StudyScheduleApiService(session);
+        this.onSchedulesChanged = java.util.Objects.requireNonNull(
+                onSchedulesChanged,
+                "onSchedulesChanged"
+        );
         root = new BorderPane();
-        root.setStyle("-fx-background-color: #F4F6FB;");
+        root.getStyleClass().add("screen-root");
 
         scheduleTable = new TableView<>();
         dateFilter = new DatePicker();
@@ -93,31 +105,22 @@ public class StudyScheduleView {
     private void buildView() {
         VBox content = new VBox(20);
         content.setPadding(new Insets(32));
+        content.getStyleClass().add("page-content");
 
         Label heading = new Label("Study Schedule");
-        heading.setStyle(
-                "-fx-font-size: 27px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        heading.getStyleClass().add("page-title");
 
         Label description = new Label(
                 "Plan study sessions, manage their status, and keep your " +
                         "learning on track."
         );
         description.setWrapText(true);
-        description.setStyle(
-                "-fx-font-size: 14px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        description.getStyleClass().add("page-subtitle");
 
         GridPane overview = createOverview();
 
         statusLabel.setWrapText(true);
-        statusLabel.setStyle(
-                "-fx-font-size: 13px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        statusLabel.getStyleClass().add("body-muted");
         refreshButton.setOnAction(event -> loadSchedules(
                 "Schedules refreshed."
         ));
@@ -126,10 +129,12 @@ public class StudyScheduleView {
         dateFilter.setPromptText("Filter by date");
         dateFilter.setOnAction(event -> renderSchedules());
         Button todayButton = new Button("Today");
+        todayButton.getStyleClass().add("secondary-button");
         todayButton.setOnAction(event ->
                 dateFilter.setValue(LocalDate.now())
         );
         Button clearFilterButton = new Button("Show all");
+        clearFilterButton.getStyleClass().add("secondary-button");
         clearFilterButton.setOnAction(event -> dateFilter.setValue(null));
 
         HBox controls = new HBox(
@@ -143,10 +148,9 @@ public class StudyScheduleView {
         );
         controls.setAlignment(Pos.CENTER_LEFT);
         controls.setPadding(new Insets(12));
-        controls.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 8;"
-        );
+        controls.getStyleClass().add("control-bar");
+        addButton.getStyleClass().add("primary-button");
+        refreshButton.getStyleClass().add("secondary-button");
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 
         configureTable();
@@ -185,21 +189,11 @@ public class StudyScheduleView {
     private VBox statCard(String title, Label value) {
         VBox card = new VBox(10);
         card.setPadding(new Insets(18));
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        card.getStyleClass().add("surface-card");
 
         Label titleLabel = new Label(title);
-        titleLabel.setStyle(
-                "-fx-font-size: 12px;" +
-                "-fx-text-fill: #64748B;"
-        );
-        value.setStyle(
-                "-fx-font-size: 24px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        titleLabel.getStyleClass().add("stat-label");
+        value.getStyleClass().add("stat-value");
         card.getChildren().addAll(titleLabel, value);
         return card;
     }
@@ -506,6 +500,7 @@ public class StudyScheduleView {
                 }
                 dialog.setResult(saveButtonType);
                 dialog.close();
+                onSchedulesChanged.run();
                 loadSchedules(editing
                         ? "Schedule updated."
                         : "Schedule added.");
@@ -595,6 +590,7 @@ public class StudyScheduleView {
                                         );
                                         return;
                                     }
+                                    onSchedulesChanged.run();
                                     loadSchedules("Schedule deleted.");
                                 })
                         );
@@ -621,6 +617,7 @@ public class StudyScheduleView {
                         loadSchedules("Schedules refreshed.");
                         return;
                     }
+                    onSchedulesChanged.run();
                     loadSchedules("Status updated.");
                 }));
     }

@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.Roadmap;
@@ -53,8 +54,10 @@ public class RoadmapApiService {
                     if (response.statusCode() < 200
                             || response.statusCode() >= 300) {
                         throw new CompletionException(new IOException(
-                                "Roadmap API request failed. HTTP status: "
-                                        + response.statusCode()
+                                errorMessage(
+                                        "Roadmap API request failed.",
+                                        response
+                                )
                         ));
                     }
 
@@ -74,5 +77,62 @@ public class RoadmapApiService {
                         throw new CompletionException(exception);
                     }
                 });
+    }
+
+    public CompletableFuture<List<Roadmap>> generateRoadmap(int careerId) {
+        if (careerId <= 0) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException(
+                            "The career ID must be a positive number."
+                    )
+            );
+        }
+
+        String requestBody = "{\"careerId\":" + careerId + "}";
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:8080/api/roadmaps"))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header(
+                        "Authorization",
+                        "Bearer " + session.accessToken()
+                )
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+        return httpClient.sendAsync(
+                        request,
+                        HttpResponse.BodyHandlers.ofString()
+                )
+                .thenCompose(response -> {
+                    if (response.statusCode() < 200
+                            || response.statusCode() >= 300) {
+                        throw new CompletionException(new IOException(
+                                errorMessage(
+                                        "Roadmap generation failed.",
+                                        response
+                                )
+                        ));
+                    }
+                    return getRoadmaps();
+                });
+    }
+
+    private String errorMessage(
+            String operation,
+            HttpResponse<String> response) {
+        String message = operation + " HTTP status: "
+                + response.statusCode();
+        try {
+            JsonNode error = objectMapper.readTree(response.body());
+            if (error.hasNonNull("message")) {
+                message += ". " + error.path("message").asText();
+            } else if (error.hasNonNull("detail")) {
+                message += ". " + error.path("detail").asText();
+            }
+        } catch (IOException ignored) {
+            // The status remains useful when the server does not return JSON.
+        }
+        return message;
     }
 }

@@ -9,6 +9,7 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -28,23 +29,16 @@ public class MyProgressView {
     public Parent getView() {
         VBox content = new VBox(20);
         content.setPadding(new Insets(35));
-        content.setStyle("-fx-background-color: #F4F6FB;");
+        content.getStyleClass().addAll("screen-root", "page-content");
 
         Label heading = new Label("My Progress");
-        heading.setStyle(
-                "-fx-font-size: 27px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        heading.getStyleClass().add("page-title");
 
         Label description = new Label(
                 "Track your roadmap, study task, and learning resource progress."
         );
         description.setWrapText(true);
-        description.setStyle(
-                "-fx-font-size: 14px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        description.getStyleClass().add("page-subtitle");
 
         GridPane progressCards = new GridPane();
         progressCards.setHgap(15);
@@ -79,10 +73,7 @@ public class MyProgressView {
                 "Live data from the existing dashboard progress endpoints."
         );
         source.setWrapText(true);
-        source.setStyle(
-                "-fx-font-size: 12px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        source.getStyleClass().add("body-muted");
 
         content.getChildren().addAll(
                 heading, description, progressCards, source
@@ -100,42 +91,35 @@ public class MyProgressView {
             Supplier<CompletableFuture<ProgressSummary>> request) {
         VBox container = new VBox(12);
         container.setPadding(new Insets(20));
-        container.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        container.getStyleClass().add("surface-card");
 
         Label titleLabel = new Label(title);
         titleLabel.setWrapText(true);
-        titleLabel.setStyle(
-                "-fx-font-size: 14px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        titleLabel.getStyleClass().add("card-title");
 
         Label percentage = new Label("Loading...");
-        percentage.setStyle(
-                "-fx-font-size: 25px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        percentage.getStyleClass().add("stat-value");
+
+        ProgressBar progressBar = new ProgressBar(0);
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+        progressBar.getStyleClass().add("progress-mint");
 
         Label counts = new Label("Connecting to backend...");
         counts.setWrapText(true);
-        counts.setStyle(
-                "-fx-font-size: 12px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        counts.getStyleClass().add("body-muted");
 
         ProgressIndicator loadingIndicator = new ProgressIndicator();
         loadingIndicator.setMaxSize(22, 22);
 
         Button retryButton = new Button("Retry");
+        retryButton.getStyleClass().add("secondary-button");
         retryButton.setVisible(false);
         retryButton.setManaged(false);
 
         ProgressCard card = new ProgressCard(
                 container,
                 percentage,
+                progressBar,
                 counts,
                 loadingIndicator,
                 retryButton,
@@ -145,6 +129,7 @@ public class MyProgressView {
         container.getChildren().addAll(
                 titleLabel,
                 percentage,
+                progressBar,
                 counts,
                 loadingIndicator,
                 retryButton
@@ -197,6 +182,10 @@ public class MyProgressView {
                                 summary.completionPercentage()
                         )
                 );
+                card.progressBar.setProgress(Math.max(
+                        0,
+                        Math.min(1, summary.completionPercentage() / 100.0)
+                ));
                 card.counts.setText(summary.totalItems() == 0
                         ? "No progress data available yet."
                         : summary.completedItems() + " completed · " +
@@ -220,6 +209,7 @@ public class MyProgressView {
     private static final class ProgressCard {
         private final VBox container;
         private final Label percentage;
+        private final ProgressBar progressBar;
         private final Label counts;
         private final ProgressIndicator loadingIndicator;
         private final Button retryButton;
@@ -229,12 +219,14 @@ public class MyProgressView {
         private ProgressCard(
                 VBox container,
                 Label percentage,
+                ProgressBar progressBar,
                 Label counts,
                 ProgressIndicator loadingIndicator,
                 Button retryButton,
                 Supplier<CompletableFuture<ProgressSummary>> request) {
             this.container = container;
             this.percentage = percentage;
+            this.progressBar = progressBar;
             this.counts = counts;
             this.loadingIndicator = loadingIndicator;
             this.retryButton = retryButton;

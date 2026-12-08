@@ -120,3 +120,82 @@ integration: FAIL — exit_code: 1; 12 tests, 0 failures, 12 errors, 0 skipped; 
 e2e: PARTIAL — exit_code: 0 for visible JavaFX launch/close only; authenticated dashboard/module workflow and server restart unverified.
 overall: FAIL — required backend integration/authentication tiers remain blocked; workspace clean is OneDrive-limited; isolated clean build passes.
 ```
+
+## Step 16 — Implementation and Integration Update
+
+**Updated:** 2026-12-07
+**Target:** `C:\GitBackups\SmartEngineeringRoadmap-pre-merge`
+
+### Results
+
+| Check | Status | Evidence |
+|---|---|---|
+| Default backend context | PASS | `mvn -Dtest=BackendApplicationTests test`; application started with the test H2 database. |
+| Student workflow HTTP integration | PASS | `StudentWorkflowIntegrationTests` exercised authenticated profile/reference/subject, career skills, roadmap generation/view, task generation/scheduling/status, resource progress, admin rejection, and two-student isolation over HTTP. |
+| Backend suite | PASS | `mvn test` and `mvn package`; 74 tests, 0 failures, 0 errors, 0 skipped. |
+| Desktop suite | PASS | `mvn test` and `mvn package`; 15 tests, 0 failures, 0 errors, 0 skipped. |
+| Dashboard comparison | PASS | Dashboard integration checks compare requested count fields and progress against H2 test records for two students. |
+| Whitespace validation | PASS | `git diff --check` returned exit code 0. |
+| JavaFX authenticated screens | UNVERIFIED | Debugger reported a launch, but no JavaFX window appeared in the window inventory and the follow-up reported no active debug session. No authenticated GUI steps were performed. |
+
+### Implementation
+
+- Kept the default opaque bearer-token authentication contract and exposed existing roadmap/profile/task business APIs to that profile through an adapter to the authenticated student identity.
+- Added JavaFX profile/reference/subject access, required-skill display, roadmap generation, and study-task generation/status/scheduling screens.
+- Added the profile and study-task API clients, extended career and roadmap clients, and expanded dashboard statistics with refresh callbacks after relevant operations.
+- Added desktop auth-contract tests for login/registration, session restore, bearer-token use, logout, and expired sessions.
+- No database schema changes, commits, or pushes were made.
+
+### Build Note
+
+`mvn clean test` for the desktop failed while Maven attempted to delete `desktop-frontend\target\classes`. A subsequent `mvn test` recompiled changed sources and passed, and `mvn package` succeeded. The failure was limited to the clean goal.
+
+### Remaining Verification
+
+The full workflow passed against the real Spring Boot HTTP server started by the H2 integration test, but the JavaFX UI was not confirmed to remain running and its screens were not exercised. Do not mark Step 16 complete until the following are verified in the GUI against a safe, non-production backend database:
+
+1. Start the backend with the project's configured test/local database and the default authentication profile.
+2. Launch `desktop-frontend` with `mvn javafx:run`; register/login, close and reopen to verify session restoration, then sign out.
+3. In Student Profile, select a branch and semester, verify subjects, and save the profile.
+4. Browse a career and its skills, generate a roadmap, then verify its items in Learning Roadmap.
+5. Generate study tasks, schedule a pending task, and change task status.
+6. Bookmark a resource, mark it complete, and verify Dashboard and My Progress refresh.
+7. Repeat with a second student and verify the first student's profile, roadmap, tasks, and progress are not shown; verify student access to an admin endpoint is rejected.
+
+**Current verdict: INCOMPLETE.** Backend and desktop tests/builds pass, and the HTTP integration workflow is verified; GUI authentication and end-to-end JavaFX screen behavior remain unverified.
+
+## Step 16 — Integrated Student Workflow Audit
+
+**Generated:** 2026-12-07T17:22:12+05:30
+**Target:** `C:\GitBackups\SmartEngineeringRoadmap-pre-merge`
+
+### Results
+
+| Check | Status | Evidence |
+|---|---|---|
+| Backend tests | PASS | `backend\mvn test`: exit 0; 73 tests, 0 failures, 0 errors, 0 skipped. |
+| Desktop tests | PASS | `desktop-frontend\mvn test`: exit 0; 11 tests, 0 failures, 0 errors, 0 skipped. |
+| Backend build | PASS | `backend\mvn -DskipTests package`: exit 0. |
+| Desktop build | PASS | `desktop-frontend\mvn -DskipTests package`: exit 0. |
+| Dashboard comparison | PASS | New integration test compared all ten count fields and overall progress to H2 records for two student accounts. |
+| Multi-user/security checks | PASS in backend integration tests | Ownership rejection/isolation, unauthenticated rejection, admin role checks, token expiry and logout revocation. |
+| Full JavaFX-connected workflow | UNVERIFIED | The desktop app was not run through an authenticated GUI workflow; its API profile is incompatible with the profile/reference/roadmap-generation flow. |
+| `git diff --check` | PASS | No whitespace errors. |
+
+### API and Integration Findings
+
+The default backend profile (`!roadmap`) matches the top-level `desktop-frontend` clients for authentication, dashboard/progress, career catalogue, roadmap viewing, resource listing/progress, and study-schedule CRUD. The JavaFX clients send `Authorization: Bearer <accessToken>` and use the authenticated `userId` in user-scoped paths. Public career catalogue requests correctly omit the token.
+
+The branch/semester profile, reference/subject/skill retrieval, career skills, roadmap generation, legacy study-task scheduling, resource bookmark/status endpoints, and legacy dashboard are only active in the separate `roadmap` profile. That profile returns `{token,userId,name,email,role}` from authentication and has no `/api/auth/session` or `/api/auth/logout`; the desktop app expects `{accessToken,tokenType,expiresAt,user}` and uses both session endpoints. Both profile families cannot be enabled together as currently wired.
+
+The top-level JavaFX app has no branch/semester profile screen, roadmap generation or task client, nor admin dashboard navigation. The admin overview API is available only in the default backend profile and is role-protected. Consequently, API suites pass, but the complete requested workflow cannot be claimed as integrated through the current JavaFX app.
+
+### Dashboard Fixture Comparison
+
+The new test seeds two users and checks the owner’s response against database counts: 2 total roadmaps / 1 completed; 2 tasks / 1 completed / 1 pending; 2 tracked resources / 1 completed; 2 schedules today / 1 upcoming / 1 completed. Overall progress is checked against the backend’s mean of roadmap-item, task, and resource completion percentages. The second account’s records are excluded by owner-scoped queries.
+
+### Changes and Verdict
+
+- Added the focused dashboard comparison to `backend/src/test/java/com/smartengineering/backend/integration/StudyScheduleDashboardIntegrationTests.java`.
+- No production code, database schema, or test data outside isolated H2 test runs was changed.
+- **Overall: INCOMPLETE / NEEDS SIGN-OFF.** No test failures were observed, but the JavaFX end-to-end workflow remains unverified and the profile-contract mismatch blocks several required actions from the specified desktop app.

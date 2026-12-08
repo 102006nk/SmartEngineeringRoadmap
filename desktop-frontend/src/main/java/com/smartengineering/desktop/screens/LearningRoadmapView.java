@@ -27,21 +27,19 @@ public class LearningRoadmapView {
     public LearningRoadmapView(AuthSession session) {
         apiService = new RoadmapApiService(session);
         root = new BorderPane();
-        root.setStyle("-fx-background-color: #F4F6FB;");
+        root.getStyleClass().add("screen-root");
 
         browseView = new VBox(20);
-        browseView.setPadding(new Insets(35));
-        browseView.setStyle("-fx-background-color: #F4F6FB;");
+        browseView.setPadding(new Insets(27, 30, 36, 30));
+        browseView.getStyleClass().add("page-content");
 
         roadmapCards = new VBox(16);
         statusLabel = new Label("Loading roadmaps...");
         statusLabel.setWrapText(true);
-        statusLabel.setStyle(
-                "-fx-font-size: 13px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        statusLabel.getStyleClass().add("body-muted");
 
         refreshButton = new Button("Refresh");
+        refreshButton.getStyleClass().add("secondary-button");
         refreshButton.setOnAction(event -> loadRoadmaps());
 
         buildBrowseView();
@@ -55,33 +53,23 @@ public class LearningRoadmapView {
 
     private void buildBrowseView() {
         Label heading = new Label("Learning Roadmap");
-        heading.setStyle(
-                "-fx-font-size: 27px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        heading.getStyleClass().add("page-title");
 
         Label description = new Label(
                 "Review your roadmaps, milestones, target dates, and linked skills."
         );
         description.setWrapText(true);
-        description.setStyle(
-                "-fx-font-size: 14px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        description.getStyleClass().add("page-subtitle");
 
         HBox statusRow = new HBox(12, statusLabel, refreshButton);
-        statusRow.setStyle(
-                "-fx-padding: 12;" +
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 8;"
-        );
+        statusRow.setPadding(new Insets(12));
+        statusRow.getStyleClass().add("control-bar");
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 
         ScrollPane roadmapScrollPane = new ScrollPane(roadmapCards);
         roadmapScrollPane.setFitToWidth(true);
         roadmapScrollPane.setPannable(true);
-        roadmapScrollPane.setStyle("-fx-background-color: transparent;");
+        roadmapScrollPane.getStyleClass().add("scroll-pane");
         VBox.setVgrow(roadmapScrollPane, Priority.ALWAYS);
 
         browseView.getChildren().addAll(
@@ -140,18 +128,11 @@ public class LearningRoadmapView {
     private VBox createRoadmapCard(Roadmap roadmap) {
         VBox card = new VBox(14);
         card.setPadding(new Insets(20));
-        card.setStyle(
-                "-fx-background-color: white;" +
-                "-fx-background-radius: 12;"
-        );
+        card.getStyleClass().add("surface-card");
 
         Label title = new Label(roadmap.roadmapTitle());
         title.setWrapText(true);
-        title.setStyle(
-                "-fx-font-size: 19px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        title.getStyleClass().add("card-title");
 
         Label careerPath = createMetadataLabel(
                 "Career path: " + displayOr(roadmap.careerPath(), "Not specified")
@@ -169,11 +150,7 @@ public class LearningRoadmapView {
         );
 
         Label itemsHeading = new Label("Roadmap items");
-        itemsHeading.setStyle(
-                "-fx-font-size: 16px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        itemsHeading.getStyleClass().add("section-title");
 
         card.getChildren().addAll(
                 title,
@@ -200,20 +177,13 @@ public class LearningRoadmapView {
     private VBox createRoadmapItem(Roadmap.Item item) {
         VBox itemCard = new VBox(8);
         itemCard.setPadding(new Insets(15));
-        itemCard.setStyle(
-                "-fx-background-color: #F8FAFC;" +
-                "-fx-background-radius: 8;"
-        );
+        itemCard.getStyleClass().add("roadmap-item-card");
 
         Label title = new Label(
                 item.sequenceOrder() + ". " + item.itemTitle()
         );
         title.setWrapText(true);
-        title.setStyle(
-                "-fx-font-size: 14px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: #172554;"
-        );
+        title.getStyleClass().add("body-strong");
 
         Label status = createMetadataLabel(
                 "Status: " + displayOr(item.status(), "Unknown") +
@@ -254,20 +224,14 @@ public class LearningRoadmapView {
     private Label createMetadataLabel(String text) {
         Label label = new Label(text);
         label.setWrapText(true);
-        label.setStyle(
-                "-fx-font-size: 12px;" +
-                "-fx-text-fill: #64748B;"
-        );
+        label.getStyleClass().add("body-muted");
         return label;
     }
 
     private Label createBodyLabel(String text) {
         Label label = new Label(text);
         label.setWrapText(true);
-        label.setStyle(
-                "-fx-font-size: 13px;" +
-                "-fx-text-fill: #475569;"
-        );
+        label.getStyleClass().add("body-muted");
         return label;
     }
 

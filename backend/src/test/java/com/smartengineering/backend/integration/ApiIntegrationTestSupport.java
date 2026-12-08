@@ -233,6 +233,14 @@ abstract class ApiIntegrationTestSupport {
                     userId
             );
             jdbcTemplate.update(
+                    "DELETE FROM student_skills WHERE user_id = ?",
+                    userId
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM student_profiles WHERE user_id = ?",
+                    userId
+            );
+            jdbcTemplate.update(
                     """
                             DELETE FROM roadmap_items
                             WHERE roadmap_id IN (

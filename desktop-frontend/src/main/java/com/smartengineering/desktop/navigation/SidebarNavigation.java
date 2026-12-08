@@ -1,5 +1,6 @@
 package com.smartengineering.desktop.navigation;
 
+import java.util.EnumMap;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -7,31 +8,18 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 public class SidebarNavigation extends VBox {
 
-    private static final String DEFAULT_BUTTON_STYLE =
-            "-fx-background-color: transparent;" +
-            "-fx-text-fill: #E2E8F0;" +
-            "-fx-font-size: 14px;" +
-            "-fx-padding: 12 8 12 8;" +
-            "-fx-background-radius: 7;" +
-            "-fx-cursor: hand;";
-
-    private static final String SELECTED_BUTTON_STYLE =
-            "-fx-background-color: #334B85;" +
-            "-fx-text-fill: white;" +
-            "-fx-font-size: 14px;" +
-            "-fx-font-weight: bold;" +
-            "-fx-padding: 12 8 12 8;" +
-            "-fx-background-radius: 7;" +
-            "-fx-cursor: hand;";
-
     private final Consumer<Screen> onNavigate;
     private final Runnable onLogout;
+    private final EnumMap<Screen, Button> navigationButtons =
+            new EnumMap<>(Screen.class);
     private Button selectedButton;
 
     public SidebarNavigation(
@@ -41,34 +29,33 @@ public class SidebarNavigation extends VBox {
         this.onNavigate = Objects.requireNonNull(onNavigate);
         this.onLogout = Objects.requireNonNull(onLogout);
 
-        setSpacing(25);
-        setPadding(new Insets(30, 20, 25, 20));
-        setPrefWidth(230);
-        setStyle("-fx-background-color: #172554;");
+        setSpacing(0);
+        setPrefWidth(244);
+        setMinWidth(224);
+        getStyleClass().add("sidebar");
 
-        Label logo = new Label("SMART ROADMAP");
-        logo.setStyle(
-                "-fx-text-fill: white;" +
-                "-fx-font-size: 19px;" +
-                "-fx-font-weight: bold;"
-        );
+        StackPane brandMark = new StackPane(new Label("P"));
+        brandMark.getStyleClass().add("brand-mark");
+        Label logo = new Label("Pathfinder");
+        logo.getStyleClass().add("brand-name");
+        Label subtitle = new Label("Smart Engineering Roadmap");
+        subtitle.getStyleClass().add("brand-subtitle");
+        VBox brandText = new VBox(4, logo, subtitle);
+        HBox brand = new HBox(11, brandMark, brandText);
+        brand.setAlignment(Pos.CENTER_LEFT);
+        brand.getStyleClass().add("brand");
 
-        Label subtitle = new Label("Engineering Student Portal");
-        subtitle.setStyle(
-                "-fx-text-fill: #A5B4FC;" +
-                "-fx-font-size: 11px;"
-        );
+        Label profileEyebrow = new Label("STUDENT WORKSPACE");
+        profileEyebrow.getStyleClass().add("eyebrow");
+        Label profileName = new Label(userName);
+        profileName.setWrapText(true);
+        profileName.getStyleClass().add("sidebar-profile-name");
+        VBox profile = new VBox(4, profileEyebrow, profileName);
+        profile.getStyleClass().add("sidebar-profile");
 
-        VBox branding = new VBox(7, logo, subtitle);
-
-        Label menuTitle = new Label("MAIN MENU");
-        menuTitle.setStyle(
-                "-fx-text-fill: #94A3B8;" +
-                "-fx-font-size: 11px;" +
-                "-fx-font-weight: bold;"
-        );
-
-        VBox menu = new VBox(12);
+        Label menuTitle = new Label("LEARNING");
+        menuTitle.getStyleClass().addAll("eyebrow", "nav-label");
+        VBox menu = new VBox(7);
         for (Screen screen : Screen.values()) {
             addMenuButton(menu, screen);
         }
@@ -76,33 +63,28 @@ public class SidebarNavigation extends VBox {
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
-        Label footer = new Label(
-                "Smart Engineering Roadmap\nVersion 1.0"
-        );
-        footer.setStyle(
-                "-fx-text-fill: #94A3B8;" +
-                "-fx-font-size: 11px;"
-        );
-
-        Label signedInAs = new Label("Signed in as " + userName);
-        signedInAs.setWrapText(true);
-        signedInAs.setStyle(
-                "-fx-text-fill: #CBD5E1;" +
-                "-fx-font-size: 11px;"
-        );
+        Label footerHeading = new Label("BUILT FOR YOUR NEXT MILESTONE");
+        footerHeading.getStyleClass().add("eyebrow");
+        Label footerNote = new Label("Plan with purpose. Learn with direction.");
+        footerNote.setWrapText(true);
+        footerNote.getStyleClass().add("sidebar-foot-note");
+        VBox footer = new VBox(8, new javafx.scene.control.Separator(),
+                footerHeading, footerNote);
+        footer.getStyleClass().add("sidebar-foot");
 
         Button logoutButton = new Button("Sign out");
         logoutButton.setMaxWidth(Double.MAX_VALUE);
         logoutButton.setAlignment(Pos.CENTER_LEFT);
-        logoutButton.setStyle(DEFAULT_BUTTON_STYLE);
+        logoutButton.getStyleClass().add("nav-button");
+        VBox.setMargin(logoutButton, new Insets(8, 0, 10, 0));
         logoutButton.setOnAction(event -> this.onLogout.run());
 
         getChildren().addAll(
-                branding,
+                brand,
+                profile,
                 menuTitle,
                 menu,
                 spacer,
-                signedInAs,
                 logoutButton,
                 footer
         );
@@ -112,31 +94,48 @@ public class SidebarNavigation extends VBox {
         Button button = new Button(screen.getButtonText());
         button.setMaxWidth(Double.MAX_VALUE);
         button.setAlignment(Pos.CENTER_LEFT);
-        button.setStyle(DEFAULT_BUTTON_STYLE);
+        button.getStyleClass().add("nav-button");
         button.setOnAction(event -> {
-            selectButton(button);
+            selectScreen(screen);
             onNavigate.accept(screen);
         });
 
+        navigationButtons.put(screen, button);
         menu.getChildren().add(button);
         if (screen == Screen.DASHBOARD) {
-            selectButton(button);
+            selectScreen(screen);
         }
+    }
+
+    public void selectScreen(Screen screen) {
+        Button button = navigationButtons.get(
+                Objects.requireNonNull(screen, "screen")
+        );
+        if (button == null) {
+            throw new IllegalArgumentException(
+                    "Unsupported screen: " + screen
+            );
+        }
+        selectButton(button);
     }
 
     private void selectButton(Button button) {
         if (selectedButton != null) {
-            selectedButton.setStyle(DEFAULT_BUTTON_STYLE);
+            selectedButton.getStyleClass().remove("nav-button-active");
         }
 
         selectedButton = button;
-        selectedButton.setStyle(SELECTED_BUTTON_STYLE);
+        if (!selectedButton.getStyleClass().contains("nav-button-active")) {
+            selectedButton.getStyleClass().add("nav-button-active");
+        }
     }
 
     public enum Screen {
         DASHBOARD("▦   Dashboard"),
+        STUDENT_PROFILE("♙   Student Profile"),
         CAREER_EXPLORATION("◎   Career Exploration"),
         LEARNING_ROADMAP("◇   Learning Roadmap"),
+        STUDY_TASKS("✓   Study Tasks"),
         LEARNING_RESOURCES("▤   Learning Resources"),
         STUDY_SCHEDULE("▣   Study Schedule"),
         MY_PROGRESS("▥   My Progress");

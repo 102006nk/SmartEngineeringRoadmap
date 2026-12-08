@@ -8,8 +8,19 @@ public record AuthSession(
         String name,
         String email,
         String role,
-        Instant expiresAt
+        Instant expiresAt,
+        String avatarUrl
 ) {
+    public AuthSession(
+            String accessToken,
+            long userId,
+            String name,
+            String email,
+            String role,
+            Instant expiresAt) {
+        this(accessToken, userId, name, email, role, expiresAt, null);
+    }
+
     public AuthSession {
         if (accessToken == null || accessToken.isBlank()) {
             throw new IllegalArgumentException("An access token is required.");

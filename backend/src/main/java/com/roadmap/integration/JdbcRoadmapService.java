@@ -10,7 +10,6 @@ import com.roadmap.api.roadmap.RoadmapItemPlanner;
 import com.roadmap.model.Subject;
 
 @Service
-@org.springframework.context.annotation.Profile("roadmap")
 public class JdbcRoadmapService implements RoadmapService {
     private final JdbcTemplate jdbcTemplate;
     private final StudentProfileService studentProfileService;

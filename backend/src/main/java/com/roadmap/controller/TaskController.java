@@ -20,7 +20,6 @@ import com.roadmap.service.StudySchedulerService;
 
 @RestController
 @RequestMapping("/api/tasks")
-@org.springframework.context.annotation.Profile("roadmap")
 public class TaskController {
     private final StudySchedulerService studySchedulerService;
     private final AuthenticatedUserIdProvider userIdProvider;

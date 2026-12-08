@@ -10,8 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.roadmap.dao.LearningResourceDAO;
 import com.roadmap.model.LearningResource;
 
-@Service
-@org.springframework.context.annotation.Profile("roadmap")
+@Service("legacyLearningResourceService")
 public class LearningResourceService {
     private static final List<String> RESOURCE_TYPES = List.of(
             "VIDEO", "PDF", "BOOK", "WEBSITE", "COURSE", "DOCUMENTATION");

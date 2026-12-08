@@ -68,4 +68,58 @@ public class CareerApiService {
                     }
                 });
     }
+
+    public CompletableFuture<List<RequiredSkill>> getRequiredSkills(
+            int careerId) {
+        if (careerId <= 0) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException(
+                            "The career ID must be a positive number."
+                    )
+            );
+        }
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(
+                        CAREERS_URI + "/" + careerId + "/skills"
+                ))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        return httpClient.sendAsync(
+                        request,
+                        HttpResponse.BodyHandlers.ofString()
+                )
+                .thenApply(response -> {
+                    if (response.statusCode() < 200
+                            || response.statusCode() >= 300) {
+                        throw new CompletionException(new IOException(
+                                "Career skills request failed. HTTP status: "
+                                        + response.statusCode()
+                        ));
+                    }
+                    try {
+                        List<RequiredSkill> skills = objectMapper.readValue(
+                                response.body(),
+                                new TypeReference<>() {
+                                }
+                        );
+                        if (skills == null) {
+                            throw new IOException(
+                                    "Career skills API returned an invalid response."
+                            );
+                        }
+                        return List.copyOf(skills);
+                    } catch (IOException exception) {
+                        throw new CompletionException(exception);
+                    }
+                });
+    }
+
+    public record RequiredSkill(
+            int skillId,
+            String skillName,
+            String skillCategory,
+            String description) {
+    }
 }

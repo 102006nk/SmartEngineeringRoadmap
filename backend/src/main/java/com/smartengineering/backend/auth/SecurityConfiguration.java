@@ -82,6 +82,8 @@ public class SecurityConfiguration {
                                 HttpMethod.POST,
                                 "/api/auth/login",
                                 "/api/auth/register",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
                                 "/api/auth/google",
                                 "/api/auth/github"
                         ).permitAll()

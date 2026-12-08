@@ -4,7 +4,7 @@ The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production
 
 ## Database setup and safety
 
-`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 16 tables, including the provider identity and Gmail connection tables, and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
+`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 18 tables, including provider identity, Gmail connection, auth session, and password reset token tables, and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
 
 The script does not alter a table that already exists, so it is safe to rerun for its table/seed setup but will not repair an older or partially migrated schema. Back up the database before any schema change. For a fresh database, create the schema first, then run `database/database.sql` against it.
 
@@ -22,6 +22,17 @@ mysql -u roadmap_app -p smart_engineering_roadmap < database\migrations\V9__ensu
 
 Replace `roadmap_app` or the database name if your local datasource settings
 use different values. The `-p` option prompts for the MySQL password.
+
+`V10__password_reset_tokens.sql` creates the password reset token table
+idempotently. Back up the database, then run this from PowerShell at the
+repository root:
+
+```powershell
+cmd.exe /c "mysql -u root -p smart_engineering_roadmap < database\migrations\V10__password_reset_tokens.sql"
+```
+
+The command prompts for the MySQL root password. Replace `root` or the database
+name if your local MySQL setup uses different values.
 
 Inspect the live schema with MySQL before deciding whether a legacy migration is
 needed:
@@ -56,6 +67,17 @@ window open for backend startup:
 $env:ROADMAP_DB_URL = "jdbc:mysql://localhost:3306/smart_engineering_roadmap"
 $env:ROADMAP_DB_USERNAME = "<database-user>"
 $env:ROADMAP_DB_PASSWORD = "<database-password>"
+```
+
+Password reset email is optional and does not affect login when unconfigured.
+Set all five SMTP values in the backend process environment to enable it:
+
+```powershell
+$env:MAIL_HOST = "<smtp-host>"
+$env:MAIL_PORT = "<smtp-port>"
+$env:MAIL_USERNAME = "<smtp-username>"
+$env:MAIL_PASSWORD = "<smtp-password>"
+$env:MAIL_FROM = "<sender-address>"
 ```
 
 For Google sign-in, configure the same Desktop OAuth client ID in both
@@ -156,7 +178,9 @@ returned to Pathfinder's desktop client.
 
 ## Authentication and authorization
 
-`POST /api/auth/register`, `/api/auth/login`, and `/api/auth/google` are public.
+`POST /api/auth/register`, `/api/auth/login`, `/api/auth/google`,
+`/api/auth/github`, `/api/auth/forgot-password`, and
+`/api/auth/reset-password` are public.
 Registration creates a `STUDENT` account. Email/password and Google login both
 issue the existing opaque bearer session, whose hash is stored against the
 authenticated `user_id`; user-scoped API access continues to use that session.
@@ -170,7 +194,7 @@ All paths below are under `/api` and require a bearer token unless noted.
 
 | Area | Routes |
 | --- | --- |
-| Authentication | `POST /auth/register`, `/auth/login`, `/auth/google`, `/auth/github` (public); `POST /auth/github/connect`, `/auth/gmail`, `GET` or `DELETE /auth/github` and `/auth/gmail` (authenticated) |
+| Authentication | `POST /auth/register`, `/auth/login`, `/auth/google`, `/auth/github`, `/auth/forgot-password`, `/auth/reset-password` (public); `POST /auth/github/connect`, `/auth/gmail`, `GET` or `DELETE /auth/github` and `/auth/gmail` (authenticated) |
 | Reference data | `GET /reference/branches`, `/reference/semesters`, `/reference/subjects?branchId=…&semesterId=…`, `/reference/skills`, `/reference/resource-types` |
 | Student profile | `GET /profile`, `PUT /profile` |
 | Student skills | `GET /student-skills`, `PUT /student-skills/{skillId}`, `DELETE /student-skills/{skillId}` |

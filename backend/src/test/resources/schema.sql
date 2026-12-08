@@ -1,4 +1,5 @@
 DROP TABLE IF EXISTS study_schedules;
+DROP TABLE IF EXISTS password_reset_tokens;
 DROP TABLE IF EXISTS auth_sessions;
 DROP TABLE IF EXISTS github_identities;
 DROP TABLE IF EXISTS gmail_connections;
@@ -209,6 +210,23 @@ CREATE TABLE auth_sessions (
 );
 
 CREATE INDEX idx_auth_sessions_expiration ON auth_sessions(expires_at);
+
+CREATE TABLE password_reset_tokens (
+    reset_token_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    code_hash VARCHAR(100) NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_password_reset_tokens_user FOREIGN KEY (user_id)
+        REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_password_reset_user_created
+    ON password_reset_tokens(user_id, created_at);
+CREATE INDEX idx_password_reset_expiration
+    ON password_reset_tokens(expires_at);
 
 CREATE TABLE study_schedules (
     schedule_id INTEGER AUTO_INCREMENT PRIMARY KEY,

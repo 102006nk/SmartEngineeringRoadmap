@@ -1,8 +1,11 @@
 package com.smartengineering.backend.auth;
 
 import com.smartengineering.backend.auth.dto.AuthResponse;
+import com.smartengineering.backend.auth.dto.ForgotPasswordRequest;
 import com.smartengineering.backend.auth.dto.LoginRequest;
+import com.smartengineering.backend.auth.dto.PasswordResetResponse;
 import com.smartengineering.backend.auth.dto.RegisterRequest;
+import com.smartengineering.backend.auth.dto.ResetPasswordRequest;
 
 import jakarta.validation.Valid;
 
@@ -28,18 +31,21 @@ public class AuthController {
     private final GitHubIdentityVerifier gitHubIdentityVerifier;
     private final GmailIdentityVerifier gmailIdentityVerifier;
     private final GmailConnectionService gmailConnectionService;
+    private final PasswordResetService passwordResetService;
 
     public AuthController(
             AuthService authService,
             GoogleIdentityVerifier googleIdentityVerifier,
             GitHubIdentityVerifier gitHubIdentityVerifier,
             GmailIdentityVerifier gmailIdentityVerifier,
-            GmailConnectionService gmailConnectionService) {
+            GmailConnectionService gmailConnectionService,
+            PasswordResetService passwordResetService) {
         this.authService = authService;
         this.googleIdentityVerifier = googleIdentityVerifier;
         this.gitHubIdentityVerifier = gitHubIdentityVerifier;
         this.gmailIdentityVerifier = gmailIdentityVerifier;
         this.gmailConnectionService = gmailConnectionService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping("/login")
@@ -52,6 +58,18 @@ public class AuthController {
             @Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.register(request));
+    }
+
+    @PostMapping("/forgot-password")
+    public PasswordResetResponse forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+        return passwordResetService.requestPasswordReset(request);
+    }
+
+    @PostMapping("/reset-password")
+    public PasswordResetResponse resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+        return passwordResetService.resetPassword(request);
     }
 
     @PostMapping("/google")

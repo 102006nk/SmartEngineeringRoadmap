@@ -6,7 +6,7 @@ import com.smartengineering.desktop.service.StudyScheduleApiService;
 import com.smartengineering.desktop.service.StudyScheduleApiService.ScheduleRequest;
 
 import javafx.application.Platform;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
@@ -14,31 +14,32 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableCell;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.event.ActionEvent;
+import javafx.util.StringConverter;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.http.HttpTimeoutException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.net.http.HttpTimeoutException;
+import java.time.format.TextStyle;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
@@ -51,22 +52,29 @@ public class StudyScheduleView {
     );
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter SHORT_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
 
     private final StudyScheduleApiService apiService;
     private final Runnable onSchedulesChanged;
-    private final BorderPane root;
-    private final TableView<StudySchedule> scheduleTable;
-    private final DatePicker dateFilter;
-    private final Button addButton;
-    private final Button refreshButton;
-    private final Label statusLabel;
-    private final Label todayCount;
-    private final Label upcomingCount;
-    private final Label completedCount;
-    private final Label pendingCount;
+    private final VBox content;
+    private final ScrollPane root;
+    private final VBox scheduleRows = new VBox(10);
+    private final Label weekTitle = new Label();
+    private final Label weekDates = new Label();
+    private final Label sessionCount = new Label();
+    private final Label statusLabel = new Label("Loading study schedules...");
+    private final Button addButton = new Button("＋ Add Task");
+    private final Button rescheduleButton = new Button("↻ Reschedule");
+    private final Button calendarButton = new Button("▦ View Calendar");
+    private final Button refreshButton = new Button("Refresh");
+    private final Button previousWeekButton = new Button("‹");
+    private final Button nextWeekButton = new Button("›");
 
     private List<StudySchedule> schedules = List.of();
-    private long dateFilterRequestVersion;
+    private LocalDate weekStart = StudyScheduleSupport.weekStart(LocalDate.now());
+    private boolean busy;
+    private long loadRequestVersion;
 
     public StudyScheduleView(AuthSession session) {
         this(session, () -> {
@@ -76,26 +84,29 @@ public class StudyScheduleView {
     public StudyScheduleView(
             AuthSession session,
             Runnable onSchedulesChanged) {
-        apiService = new StudyScheduleApiService(session);
-        this.onSchedulesChanged = java.util.Objects.requireNonNull(
+        apiService = new StudyScheduleApiService(
+                Objects.requireNonNull(session, "session")
+        );
+        this.onSchedulesChanged = Objects.requireNonNull(
                 onSchedulesChanged,
                 "onSchedulesChanged"
         );
-        root = new BorderPane();
-        root.getStyleClass().add("screen-root");
-
-        scheduleTable = new TableView<>();
-        dateFilter = new DatePicker();
-        addButton = new Button("Add Schedule");
-        refreshButton = new Button("Refresh");
-        statusLabel = new Label("Loading study schedules...");
-        todayCount = new Label("—");
-        upcomingCount = new Label("—");
-        completedCount = new Label("—");
-        pendingCount = new Label("—");
+        content = new VBox(20);
+        content.getStyleClass().addAll(
+                "page-content",
+                "study-schedule-content"
+        );
+        content.setPadding(new Insets(26, 30, 30, 30));
+        root = new ScrollPane(content);
+        root.setFitToWidth(true);
+        root.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        root.getStyleClass().addAll(
+                "screen-root",
+                "study-schedule-scroll"
+        );
 
         buildView();
-        loadSchedules("Schedules loaded.");
+        loadSchedules("Schedule loaded.");
     }
 
     public Parent getView() {
@@ -103,232 +114,201 @@ public class StudyScheduleView {
     }
 
     private void buildView() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(32));
-        content.getStyleClass().add("page-content");
-
         Label heading = new Label("Study Schedule");
         heading.getStyleClass().add("page-title");
-
-        Label description = new Label(
-                "Plan study sessions, manage their status, and keep your " +
-                        "learning on track."
-        );
-        description.setWrapText(true);
+        Label description = new Label("Plan your study time efficiently.");
         description.getStyleClass().add("page-subtitle");
+        VBox headingBlock = new VBox(5, heading, description);
+        headingBlock.getStyleClass().add("study-schedule-heading");
 
-        GridPane overview = createOverview();
+        GridPane layout = new GridPane();
+        layout.setHgap(18);
+        layout.setVgap(18);
+        ColumnConstraints scheduleColumn = new ColumnConstraints();
+        scheduleColumn.setPercentWidth(68);
+        scheduleColumn.setHgrow(Priority.ALWAYS);
+        ColumnConstraints actionsColumn = new ColumnConstraints();
+        actionsColumn.setPercentWidth(32);
+        actionsColumn.setHgrow(Priority.ALWAYS);
+        layout.getColumnConstraints().addAll(scheduleColumn, actionsColumn);
 
+        VBox schedulePanel = createSchedulePanel();
+        VBox sidePanel = new VBox(16, createQuickActions(), createStudyTip());
+        sidePanel.setMaxWidth(Double.MAX_VALUE);
+        layout.add(schedulePanel, 0, 0);
+        layout.add(sidePanel, 1, 0);
+        GridPane.setHgrow(schedulePanel, Priority.ALWAYS);
+        GridPane.setHgrow(sidePanel, Priority.ALWAYS);
+        content.widthProperty().addListener((observable, oldWidth, newWidth) ->
+                setResponsiveColumns(
+                        layout,
+                        schedulePanel,
+                        sidePanel,
+                        newWidth.doubleValue()
+                )
+        );
+        setResponsiveColumns(layout, schedulePanel, sidePanel, 1200);
+        content.getChildren().addAll(headingBlock, layout);
+    }
+
+    private void setResponsiveColumns(
+            GridPane layout,
+            VBox schedulePanel,
+            VBox sidePanel,
+            double width) {
+        boolean stack = width < 880;
+        layout.getColumnConstraints().clear();
+        ColumnConstraints first = new ColumnConstraints();
+        first.setPercentWidth(stack ? 100 : 68);
+        first.setHgrow(Priority.ALWAYS);
+        first.setMinWidth(0);
+        layout.getColumnConstraints().add(first);
+        if (stack) {
+            GridPane.setColumnIndex(sidePanel, 0);
+            GridPane.setRowIndex(sidePanel, 1);
+        } else {
+            ColumnConstraints second = new ColumnConstraints();
+            second.setPercentWidth(32);
+            second.setHgrow(Priority.ALWAYS);
+            second.setMinWidth(0);
+            layout.getColumnConstraints().add(second);
+            GridPane.setColumnIndex(sidePanel, 1);
+            GridPane.setRowIndex(sidePanel, 0);
+        }
+        GridPane.setColumnIndex(schedulePanel, 0);
+    }
+
+    private VBox createSchedulePanel() {
+        VBox panel = new VBox(14);
+        panel.getStyleClass().addAll(
+                "study-schedule-panel",
+                "study-schedule-main-panel"
+        );
+
+        Label title = new Label("Your Schedule");
+        title.getStyleClass().add("study-schedule-panel-title");
+        weekTitle.getStyleClass().add("study-schedule-week-title");
+        weekDates.getStyleClass().add("study-schedule-week-dates");
+
+        previousWeekButton.getStyleClass().add("study-schedule-week-button");
+        nextWeekButton.getStyleClass().add("study-schedule-week-button");
+        previousWeekButton.setAccessibleText("Previous week");
+        nextWeekButton.setAccessibleText("Next week");
+        previousWeekButton.setOnAction(event -> changeWeek(-1));
+        nextWeekButton.setOnAction(event -> changeWeek(1));
+
+        Button thisWeekButton = new Button("This Week");
+        thisWeekButton.getStyleClass().add("study-schedule-this-week-button");
+        thisWeekButton.setOnAction(event -> {
+            weekStart = StudyScheduleSupport.weekStart(LocalDate.now());
+            renderWeek();
+        });
+
+        HBox weekNavigation = new HBox(
+                7,
+                previousWeekButton,
+                weekTitle,
+                nextWeekButton,
+                thisWeekButton
+        );
+        weekNavigation.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox panelHeading = new VBox(4, title, weekDates);
+        HBox header = new HBox(12, panelHeading, weekNavigation);
+        header.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(panelHeading, Priority.ALWAYS);
+
+        sessionCount.getStyleClass().add("study-schedule-session-count");
         statusLabel.setWrapText(true);
-        statusLabel.getStyleClass().add("body-muted");
-        refreshButton.setOnAction(event -> loadSchedules(
-                "Schedules refreshed."
-        ));
-        addButton.setOnAction(event -> showScheduleForm(null));
-
-        dateFilter.setPromptText("Filter by date");
-        dateFilter.setOnAction(event -> renderSchedules());
-        Button todayButton = new Button("Today");
-        todayButton.getStyleClass().add("secondary-button");
-        todayButton.setOnAction(event ->
-                dateFilter.setValue(LocalDate.now())
-        );
-        Button clearFilterButton = new Button("Show all");
-        clearFilterButton.getStyleClass().add("secondary-button");
-        clearFilterButton.setOnAction(event -> dateFilter.setValue(null));
-
-        HBox controls = new HBox(
-                10,
-                statusLabel,
-                dateFilter,
-                todayButton,
-                clearFilterButton,
-                refreshButton,
-                addButton
-        );
-        controls.setAlignment(Pos.CENTER_LEFT);
-        controls.setPadding(new Insets(12));
-        controls.getStyleClass().add("control-bar");
-        addButton.getStyleClass().add("primary-button");
-        refreshButton.getStyleClass().add("secondary-button");
+        statusLabel.getStyleClass().add("study-schedule-message");
+        refreshButton.getStyleClass().add("study-schedule-refresh-button");
+        refreshButton.setOnAction(event -> loadSchedules("Schedule refreshed."));
+        HBox statusRow = new HBox(10, sessionCount, statusLabel, refreshButton);
+        statusRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 
-        configureTable();
-        scheduleTable.setPlaceholder(
-                new Label("No study schedules match this view.")
+        scheduleRows.getStyleClass().add("study-schedule-rows");
+        scheduleRows.setFillWidth(true);
+        scheduleRows.getChildren().setAll(
+                createEmptyState("Loading your study sessions...", false)
         );
-        VBox.setVgrow(scheduleTable, Priority.ALWAYS);
+        VBox.setVgrow(scheduleRows, Priority.ALWAYS);
 
-        content.getChildren().addAll(
-                heading,
-                description,
-                overview,
-                controls,
-                scheduleTable
-        );
-        root.setCenter(content);
+        panel.getChildren().addAll(header, statusRow, scheduleRows);
+        return panel;
     }
 
-    private GridPane createOverview() {
-        GridPane overview = new GridPane();
-        overview.setHgap(14);
-        overview.setVgap(14);
-        overview.add(statCard("Today's sessions", todayCount), 0, 0);
-        overview.add(statCard("Upcoming", upcomingCount), 1, 0);
-        overview.add(statCard("Completed", completedCount), 2, 0);
-        overview.add(statCard("Pending", pendingCount), 3, 0);
-        for (int column = 0; column < 4; column++) {
-            ColumnConstraints constraints = new ColumnConstraints();
-            constraints.setPercentWidth(25);
-            constraints.setHgrow(Priority.ALWAYS);
-            overview.getColumnConstraints().add(constraints);
-        }
-        return overview;
-    }
+    private VBox createQuickActions() {
+        VBox card = new VBox(12);
+        card.getStyleClass().addAll(
+                "study-schedule-panel",
+                "study-schedule-actions-panel"
+        );
+        Label title = new Label("Quick Actions");
+        title.getStyleClass().add("study-schedule-panel-title");
 
-    private VBox statCard(String title, Label value) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(18));
-        card.getStyleClass().add("surface-card");
+        addButton.getStyleClass().addAll(
+                "primary-button",
+                "study-schedule-action-button"
+        );
+        addButton.setMaxWidth(Double.MAX_VALUE);
+        addButton.setOnAction(event -> showScheduleForm(null));
 
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("stat-label");
-        value.getStyleClass().add("stat-value");
-        card.getChildren().addAll(titleLabel, value);
+        rescheduleButton.getStyleClass().addAll(
+                "secondary-button",
+                "study-schedule-action-button"
+        );
+        rescheduleButton.setMaxWidth(Double.MAX_VALUE);
+        rescheduleButton.setOnAction(event -> chooseScheduleToReschedule());
+
+        calendarButton.getStyleClass().addAll(
+                "secondary-button",
+                "study-schedule-action-button"
+        );
+        calendarButton.setMaxWidth(Double.MAX_VALUE);
+        calendarButton.setOnAction(event -> showCalendar());
+
+        card.getChildren().addAll(
+                title,
+                addButton,
+                rescheduleButton,
+                calendarButton
+        );
         return card;
     }
 
-    private void configureTable() {
-        TableColumn<StudySchedule, String> titleColumn =
-                new TableColumn<>("Subject / task");
-        titleColumn.setCellValueFactory(
-                cell -> new SimpleStringProperty(cell.getValue().title())
+    private VBox createStudyTip() {
+        VBox card = new VBox(8);
+        card.getStyleClass().addAll(
+                "study-schedule-panel",
+                "study-schedule-tip-panel"
         );
-        titleColumn.setPrefWidth(160);
-
-        TableColumn<StudySchedule, String> descriptionColumn =
-                new TableColumn<>("Description");
-        descriptionColumn.setCellValueFactory(cell ->
-                new SimpleStringProperty(
-                        displayOr(cell.getValue().description(), "—")
-                )
+        Label title = new Label("💡  Study Tip");
+        title.getStyleClass().add("study-schedule-tip-title");
+        Label tip = new Label(
+                "Try a focused 25-minute study block, then take a short break."
         );
-        descriptionColumn.setPrefWidth(210);
+        tip.setWrapText(true);
+        tip.getStyleClass().add("study-schedule-tip-copy");
+        card.getChildren().addAll(title, tip);
+        return card;
+    }
 
-        TableColumn<StudySchedule, String> dateColumn =
-                new TableColumn<>("Date");
-        dateColumn.setCellValueFactory(cell ->
-                new SimpleStringProperty(cell.getValue().studyDate().toString())
-        );
-        dateColumn.setPrefWidth(100);
-
-        TableColumn<StudySchedule, String> startColumn =
-                new TableColumn<>("Start");
-        startColumn.setCellValueFactory(cell ->
-                new SimpleStringProperty(
-                        TIME_FORMAT.format(cell.getValue().startTime())
-                )
-        );
-        startColumn.setPrefWidth(70);
-
-        TableColumn<StudySchedule, String> endColumn =
-                new TableColumn<>("End");
-        endColumn.setCellValueFactory(cell ->
-                new SimpleStringProperty(
-                        TIME_FORMAT.format(cell.getValue().endTime())
-                )
-        );
-        endColumn.setPrefWidth(70);
-
-        TableColumn<StudySchedule, String> statusColumn =
-                new TableColumn<>("Status");
-        statusColumn.setCellValueFactory(cell ->
-                new SimpleStringProperty(cell.getValue().status())
-        );
-        statusColumn.setCellFactory(column -> new TableCell<>() {
-            private final ComboBox<String> statusBox = new ComboBox<>();
-
-            {
-                statusBox.getItems().setAll(STATUSES);
-                statusBox.setMaxWidth(Double.MAX_VALUE);
-                statusBox.setOnAction(event -> {
-                    StudySchedule schedule = getTableRow().getItem();
-                    String updatedStatus = statusBox.getValue();
-                    if (schedule != null
-                            && updatedStatus != null
-                            && !updatedStatus.equals(schedule.status())) {
-                        updateStatus(schedule, updatedStatus);
-                    }
-                });
-            }
-
-            @Override
-            protected void updateItem(String status, boolean empty) {
-                super.updateItem(status, empty);
-                if (empty || status == null) {
-                    setGraphic(null);
-                } else {
-                    statusBox.setValue(status);
-                    statusBox.setDisable(isBusy());
-                    setGraphic(statusBox);
-                }
-            }
-        });
-        statusColumn.setPrefWidth(135);
-
-        TableColumn<StudySchedule, Void> actionsColumn =
-                new TableColumn<>("Actions");
-        actionsColumn.setCellFactory(column -> new TableCell<>() {
-            private final Button editButton = new Button("Edit");
-            private final Button deleteButton = new Button("Delete");
-            private final HBox buttons = new HBox(6, editButton, deleteButton);
-
-            {
-                editButton.setOnAction(event -> {
-                    StudySchedule schedule = getTableRow().getItem();
-                    if (schedule != null) {
-                        showScheduleForm(schedule);
-                    }
-                });
-                deleteButton.setOnAction(event -> {
-                    StudySchedule schedule = getTableRow().getItem();
-                    if (schedule != null) {
-                        confirmDelete(schedule);
-                    }
-                });
-            }
-
-            @Override
-            protected void updateItem(Void value, boolean empty) {
-                super.updateItem(value, empty);
-                setGraphic(empty ? null : buttons);
-                editButton.setDisable(isBusy());
-                deleteButton.setDisable(isBusy());
-            }
-        });
-        actionsColumn.setPrefWidth(125);
-
-        scheduleTable.getColumns().setAll(List.of(
-                titleColumn,
-                descriptionColumn,
-                dateColumn,
-                startColumn,
-                endColumn,
-                statusColumn,
-                actionsColumn
-        ));
-        scheduleTable.setColumnResizePolicy(
-                TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN
-        );
+    private void changeWeek(int numberOfWeeks) {
+        weekStart = weekStart.plusWeeks(numberOfWeeks);
+        renderWeek();
     }
 
     private void loadSchedules(String successMessage) {
+        long requestVersion = ++loadRequestVersion;
         setBusy(true);
         statusLabel.setText("Loading study schedules...");
         setStatusStyle(false);
-
         apiService.getSchedules().whenComplete((loaded, error) ->
                 Platform.runLater(() -> {
+                    if (requestVersion != loadRequestVersion) {
+                        return;
+                    }
                     setBusy(false);
                     if (error != null) {
                         statusLabel.setText(
@@ -339,70 +319,276 @@ public class StudyScheduleView {
                         setStatusStyle(true);
                         return;
                     }
-
-                    schedules = loaded;
-                    updateOverview();
-                    renderSchedules();
-                    if (dateFilter.getValue() == null) {
+                    if (loaded == null
+                            || loaded.stream().anyMatch(
+                                    schedule -> !StudyScheduleSupport
+                                            .isDisplayable(schedule))) {
                         statusLabel.setText(
-                                successMessage + " " + schedules.size() +
-                                        " total schedule(s)."
+                                "The schedule response contained incomplete " +
+                                        "or unsupported records. Refresh to try again."
                         );
-                        setStatusStyle(false);
+                        setStatusStyle(true);
+                        return;
                     }
+
+                    schedules = List.copyOf(loaded);
+                    renderWeek();
+                    statusLabel.setText(successMessage);
+                    setStatusStyle(false);
                 })
         );
     }
 
-    private void updateOverview() {
-        LocalDate today = LocalDate.now();
-        todayCount.setText(String.valueOf(schedules.stream()
-                .filter(schedule -> schedule.studyDate().equals(today))
-                .count()));
-        upcomingCount.setText(String.valueOf(schedules.stream()
-                .filter(schedule -> schedule.studyDate().isAfter(today))
-                .count()));
-        completedCount.setText(String.valueOf(schedules.stream()
-                .filter(schedule -> "COMPLETED".equals(schedule.status()))
-                .count()));
-        pendingCount.setText(String.valueOf(schedules.stream()
-                .filter(schedule -> "PENDING".equals(schedule.status()))
-                .count()));
-    }
+    private void renderWeek() {
+        updateWeekLabels();
+        rescheduleButton.setDisable(busy || schedules.isEmpty());
+        List<StudySchedule> weekSchedules =
+                StudyScheduleSupport.forWeek(schedules, weekStart);
+        sessionCount.setText(
+                weekSchedules.size() + (
+                        weekSchedules.size() == 1
+                                ? " session"
+                                : " sessions"
+                )
+        );
 
-    private void renderSchedules() {
-        long requestVersion = ++dateFilterRequestVersion;
-        LocalDate selectedDate = dateFilter.getValue();
-        if (selectedDate == null) {
-            scheduleTable.getItems().setAll(schedules);
+        if (weekSchedules.isEmpty()) {
+            String message = schedules.isEmpty()
+                    ? "No schedules yet. Add a study session to plan your time."
+                    : "No sessions planned for this week.";
+            scheduleRows.getChildren().setAll(
+                    createEmptyState(message, true)
+            );
             return;
         }
-        statusLabel.setText("Loading schedules for " + selectedDate + "...");
-        setStatusStyle(false);
-        apiService.getSchedulesForDate(selectedDate)
-                .whenComplete((filteredSchedules, error) ->
-                        Platform.runLater(() -> {
-                            if (requestVersion != dateFilterRequestVersion) {
-                                return;
-                            }
-                            if (error != null) {
-                                statusLabel.setText(
-                                        "Could not filter schedules for " +
-                                                selectedDate + ". " +
-                                                errorMessage(error)
-                                );
-                                setStatusStyle(true);
-                                return;
-                            }
 
-                            scheduleTable.getItems().setAll(filteredSchedules);
-                            statusLabel.setText(
-                                    "Schedules for " + selectedDate + ": " +
-                                            filteredSchedules.size()
-                            );
-                            setStatusStyle(false);
-                        })
-                );
+        scheduleRows.getChildren().setAll(
+                weekSchedules.stream()
+                        .map(this::createScheduleRow)
+                        .toList()
+        );
+    }
+
+    private void updateWeekLabels() {
+        LocalDate currentWeekStart =
+                StudyScheduleSupport.weekStart(LocalDate.now());
+        weekTitle.setText(weekStart.equals(currentWeekStart)
+                ? "This Week"
+                : "Week of " + SHORT_DATE_FORMAT.format(weekStart));
+        LocalDate weekEnd = weekStart.plusDays(6);
+        weekDates.setText(
+                SHORT_DATE_FORMAT.format(weekStart) + " – " +
+                        SHORT_DATE_FORMAT.format(weekEnd) + ", " +
+                        weekEnd.getYear()
+        );
+    }
+
+    private HBox createScheduleRow(StudySchedule schedule) {
+        HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("study-schedule-row");
+
+        Label weekday = new Label(schedule.studyDate()
+                .getDayOfWeek()
+                .getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                .toUpperCase(Locale.ENGLISH));
+        weekday.getStyleClass().add("study-schedule-day-name");
+        Label date = new Label(String.valueOf(schedule.studyDate().getDayOfMonth()));
+        date.getStyleClass().add("study-schedule-day-number");
+        VBox dateTile = new VBox(1, weekday, date);
+        dateTile.setAlignment(Pos.CENTER);
+        dateTile.getStyleClass().add("study-schedule-date-tile");
+
+        Label title = new Label(schedule.title());
+        title.setWrapText(true);
+        title.getStyleClass().add("study-schedule-session-title");
+        Label description = new Label(
+                displayOr(schedule.description(), "Study session")
+        );
+        description.setWrapText(true);
+        description.getStyleClass().add("study-schedule-session-description");
+        VBox details = new VBox(4, title, description);
+        details.setMinWidth(90);
+        HBox.setHgrow(details, Priority.ALWAYS);
+
+        String timeRange = TIME_FORMAT.format(schedule.startTime()) +
+                " – " + TIME_FORMAT.format(schedule.endTime());
+        Label time = new Label(timeRange);
+        time.getStyleClass().add("study-schedule-time");
+        Label duration = new Label(StudyScheduleSupport.durationText(
+                schedule.startTime(),
+                schedule.endTime()
+        ));
+        duration.getStyleClass().add("study-schedule-duration");
+        VBox durationBlock = new VBox(4, time, duration);
+        durationBlock.setMinWidth(92);
+
+        ComboBox<String> statusBox = createStatusSelector(schedule);
+        Button editButton = new Button("Edit");
+        editButton.getStyleClass().add("study-schedule-row-button");
+        editButton.setOnAction(event -> showScheduleForm(schedule));
+        Button deleteButton = new Button("Delete");
+        deleteButton.getStyleClass().addAll(
+                "study-schedule-row-button",
+                "study-schedule-delete-button"
+        );
+        deleteButton.setOnAction(event -> confirmDelete(schedule));
+        HBox rowActions = new HBox(5, editButton, deleteButton);
+        rowActions.setAlignment(Pos.CENTER_RIGHT);
+
+        row.getChildren().addAll(
+                dateTile,
+                details,
+                durationBlock,
+                statusBox,
+                rowActions
+        );
+        return row;
+    }
+
+    private ComboBox<String> createStatusSelector(StudySchedule schedule) {
+        ComboBox<String> statusBox = new ComboBox<>();
+        statusBox.getItems().setAll(STATUSES);
+        statusBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String status) {
+                return StudyScheduleSupport.statusLabel(status);
+            }
+
+            @Override
+            public String fromString(String label) {
+                return STATUSES.stream()
+                        .filter(status -> StudyScheduleSupport
+                                .statusLabel(status)
+                                .equals(label))
+                        .findFirst()
+                        .orElse(null);
+            }
+        });
+        statusBox.setValue(schedule.status());
+        statusBox.setMaxWidth(125);
+        statusBox.getStyleClass().addAll(
+                "study-schedule-status",
+                "study-schedule-status-" +
+                        schedule.status().toLowerCase(Locale.ROOT)
+        );
+        statusBox.setOnAction(event -> {
+            String selectedStatus = statusBox.getValue();
+            if (selectedStatus != null
+                    && !selectedStatus.equals(schedule.status())
+                    && !busy) {
+                updateStatus(schedule, selectedStatus);
+            }
+        });
+        statusBox.setDisable(busy);
+        return statusBox;
+    }
+
+    private VBox createEmptyState(String message, boolean showAddAction) {
+        Label text = new Label(message);
+        text.setWrapText(true);
+        text.getStyleClass().add("study-schedule-empty-copy");
+        VBox empty = new VBox(10, text);
+        empty.setAlignment(Pos.CENTER);
+        empty.setPadding(new Insets(28, 16, 28, 16));
+        empty.getStyleClass().add("study-schedule-empty-state");
+        if (showAddAction) {
+            Button createButton = new Button("＋ Add Task");
+            createButton.getStyleClass().addAll(
+                    "primary-button",
+                    "study-schedule-empty-button"
+            );
+            createButton.setOnAction(event -> showScheduleForm(null));
+            empty.getChildren().add(createButton);
+        }
+        return empty;
+    }
+
+    private void chooseScheduleToReschedule() {
+        if (schedules.isEmpty()) {
+            showMessage(
+                    Alert.AlertType.INFORMATION,
+                    "No schedules to reschedule",
+                    "Add a study session first."
+            );
+            return;
+        }
+
+        List<ScheduleChoice> choices = schedules.stream()
+                .sorted((first, second) -> {
+                    int dateComparison = first.studyDate()
+                            .compareTo(second.studyDate());
+                    return dateComparison != 0
+                            ? dateComparison
+                            : first.startTime().compareTo(second.startTime());
+                })
+                .map(ScheduleChoice::new)
+                .toList();
+        ChoiceDialog<ScheduleChoice> dialog = new ChoiceDialog<>(
+                choices.get(0),
+                choices
+        );
+        dialog.setTitle("Reschedule a session");
+        dialog.setHeaderText("Choose the session you want to move.");
+        dialog.setContentText("Study session:");
+        dialog.getDialogPane().setMinWidth(430);
+        dialog.showAndWait().ifPresent(choice ->
+                showScheduleForm(choice.schedule())
+        );
+    }
+
+    private void showCalendar() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Study calendar");
+        dialog.setHeaderText(weekTitle.getText() + " · " + weekDates.getText());
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+
+        VBox days = new VBox(8);
+        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
+            LocalDate date = weekStart.plusDays(dayOffset);
+            VBox day = new VBox(7);
+            day.getStyleClass().add("study-schedule-calendar-day");
+            Label dayHeading = new Label(
+                    StudyScheduleSupport.dayDateText(date)
+            );
+            dayHeading.getStyleClass().add("study-schedule-calendar-heading");
+            day.getChildren().add(dayHeading);
+
+            List<StudySchedule> daySchedules =
+                    StudyScheduleSupport.forDay(schedules, date);
+            if (daySchedules.isEmpty()) {
+                Label none = new Label("No sessions planned.");
+                none.getStyleClass().add("study-schedule-calendar-empty");
+                day.getChildren().add(none);
+            } else {
+                for (StudySchedule schedule : daySchedules) {
+                    Label entry = new Label(
+                            TIME_FORMAT.format(schedule.startTime()) +
+                                    "–" +
+                                    TIME_FORMAT.format(schedule.endTime()) +
+                                    "  ·  " + schedule.title() +
+                                    "  ·  " +
+                                    StudyScheduleSupport.statusLabel(
+                                            schedule.status()
+                                    )
+                    );
+                    entry.setWrapText(true);
+                    entry.getStyleClass().add(
+                            "study-schedule-calendar-entry"
+                    );
+                    day.getChildren().add(entry);
+                }
+            }
+            days.getChildren().add(day);
+        }
+
+        ScrollPane scrollPane = new ScrollPane(days);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setPrefViewportHeight(470);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        dialog.getDialogPane().setContent(scrollPane);
+        dialog.getDialogPane().setMinWidth(500);
+        dialog.showAndWait();
     }
 
     private void showScheduleForm(StudySchedule existing) {
@@ -450,11 +636,11 @@ public class StudyScheduleView {
         form.setHgap(12);
         form.setVgap(12);
         form.setPadding(new Insets(16, 0, 4, 0));
-        form.addRow(0, new Label("Subject / task"), titleField);
-        form.addRow(1, new Label("Description"), descriptionField);
-        form.addRow(2, new Label("Study date"), studyDateField);
-        form.addRow(3, new Label("Start time (HH:mm)"), startTimeField);
-        form.addRow(4, new Label("End time (HH:mm)"), endTimeField);
+        form.addRow(0, new javafx.scene.control.Label("Subject / task"), titleField);
+        form.addRow(1, new javafx.scene.control.Label("Description"), descriptionField);
+        form.addRow(2, new javafx.scene.control.Label("Study date"), studyDateField);
+        form.addRow(3, new javafx.scene.control.Label("Start time (HH:mm)"), startTimeField);
+        form.addRow(4, new javafx.scene.control.Label("End time (HH:mm)"), endTimeField);
         GridPane.setHgrow(titleField, Priority.ALWAYS);
         GridPane.setHgrow(descriptionField, Priority.ALWAYS);
         dialog.getDialogPane().setContent(form);
@@ -483,10 +669,7 @@ public class StudyScheduleView {
 
             saveButton.setDisable(true);
             var saveOperation = editing
-                    ? apiService.update(
-                            existing.scheduleId(),
-                            request
-                    )
+                    ? apiService.update(existing.scheduleId(), request)
                     : apiService.create(request);
             saveOperation.whenComplete((saved, error) -> Platform.runLater(() -> {
                 saveButton.setDisable(false);
@@ -602,13 +785,11 @@ public class StudyScheduleView {
             StudySchedule schedule,
             String updatedStatus) {
         setBusy(true);
-        apiService.updateStatus(
-                        schedule.scheduleId(),
-                        updatedStatus
-                )
+        apiService.updateStatus(schedule.scheduleId(), updatedStatus)
                 .whenComplete((updated, error) -> Platform.runLater(() -> {
                     setBusy(false);
                     if (error != null) {
+                        renderWeek();
                         showMessage(
                                 Alert.AlertType.ERROR,
                                 "Could not update status",
@@ -623,21 +804,23 @@ public class StudyScheduleView {
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
         addButton.setDisable(busy);
+        rescheduleButton.setDisable(busy || schedules.isEmpty());
+        calendarButton.setDisable(busy);
         refreshButton.setDisable(busy);
-        dateFilter.setDisable(busy);
-        scheduleTable.setDisable(busy);
-    }
-
-    private boolean isBusy() {
-        return addButton.isDisabled();
+        scheduleRows.setDisable(busy);
     }
 
     private void setStatusStyle(boolean isError) {
-        statusLabel.setStyle(
-                "-fx-font-size: 13px;" +
-                "-fx-text-fill: " + (isError ? "#DC2626" : "#64748B") + ";"
+        statusLabel.getStyleClass().removeAll(
+                "study-schedule-message-error"
         );
+        if (isError) {
+            statusLabel.getStyleClass().add(
+                    "study-schedule-message-error"
+            );
+        }
     }
 
     private String errorMessage(Throwable error) {
@@ -675,5 +858,15 @@ public class StudyScheduleView {
 
     private String displayOr(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private record ScheduleChoice(StudySchedule schedule) {
+        @Override
+        public String toString() {
+            return schedule.title() + " · " +
+                    StudyScheduleSupport.dayDateText(schedule.studyDate()) +
+                    " · " +
+                    TIME_FORMAT.format(schedule.startTime());
+        }
     }
 }

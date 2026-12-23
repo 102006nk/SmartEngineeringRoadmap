@@ -36,7 +36,7 @@ public class ResourceMappingController {
         }
         jdbcTemplate.update("""
                 UPDATE learning_resources
-                SET skill_id = ?, subject_id = COALESCE(?, subject_id)
+                SET skill_id = ?, subject_id = ?
                 WHERE resource_id = ?
                 """, request.skillId(), request.subjectId(), resourceId);
     }

@@ -1,5 +1,7 @@
-INSERT INTO branches (branch_id, branch_name) VALUES (1, 'Computer Engineering');
-INSERT INTO branches (branch_id, branch_name) VALUES (2, 'Branch Without Subjects');
+INSERT INTO branches (branch_id, branch_name, branch_code)
+VALUES (1, 'Computer Engineering', 'CSE');
+INSERT INTO branches (branch_id, branch_name, branch_code)
+VALUES (2, 'Branch Without Subjects', 'NO-SUBJECTS');
 INSERT INTO semesters (semester_id, semester_number) VALUES (5, 5);
 INSERT INTO semesters (semester_id, semester_number) VALUES (6, 6);
 INSERT INTO branch_semester_subjects

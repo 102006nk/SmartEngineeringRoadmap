@@ -30,32 +30,21 @@ public class SidebarNavigation extends VBox {
         this.onLogout = Objects.requireNonNull(onLogout);
 
         setSpacing(0);
-        setPrefWidth(244);
-        setMinWidth(224);
+        setPrefWidth(220);
+        setMinWidth(220);
         getStyleClass().add("sidebar");
 
-        StackPane brandMark = new StackPane(new Label("P"));
+        StackPane brandMark = new StackPane(new Label("◆"));
         brandMark.getStyleClass().add("brand-mark");
-        Label logo = new Label("Pathfinder");
+        Label logo = new Label("Smart Engineering\nRoadmap");
         logo.getStyleClass().add("brand-name");
-        Label subtitle = new Label("Smart Engineering Roadmap");
-        subtitle.getStyleClass().add("brand-subtitle");
-        VBox brandText = new VBox(4, logo, subtitle);
-        HBox brand = new HBox(11, brandMark, brandText);
+        logo.setWrapText(true);
+        VBox brandText = new VBox(logo);
+        HBox brand = new HBox(10, brandMark, brandText);
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.getStyleClass().add("brand");
 
-        Label profileEyebrow = new Label("STUDENT WORKSPACE");
-        profileEyebrow.getStyleClass().add("eyebrow");
-        Label profileName = new Label(userName);
-        profileName.setWrapText(true);
-        profileName.getStyleClass().add("sidebar-profile-name");
-        VBox profile = new VBox(4, profileEyebrow, profileName);
-        profile.getStyleClass().add("sidebar-profile");
-
-        Label menuTitle = new Label("LEARNING");
-        menuTitle.getStyleClass().addAll("eyebrow", "nav-label");
-        VBox menu = new VBox(7);
+        VBox menu = new VBox(3);
         for (Screen screen : Screen.values()) {
             addMenuButton(menu, screen);
         }
@@ -63,16 +52,13 @@ public class SidebarNavigation extends VBox {
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
-        Label footerHeading = new Label("BUILT FOR YOUR NEXT MILESTONE");
-        footerHeading.getStyleClass().add("eyebrow");
-        Label footerNote = new Label("Plan with purpose. Learn with direction.");
+        Label footerNote = new Label("Plan • Learn • Achieve");
         footerNote.setWrapText(true);
         footerNote.getStyleClass().add("sidebar-foot-note");
-        VBox footer = new VBox(8, new javafx.scene.control.Separator(),
-                footerHeading, footerNote);
+        VBox footer = new VBox(8, new javafx.scene.control.Separator(), footerNote);
         footer.getStyleClass().add("sidebar-foot");
 
-        Button logoutButton = new Button("Sign out");
+        Button logoutButton = new Button("↪   Logout");
         logoutButton.setMaxWidth(Double.MAX_VALUE);
         logoutButton.setAlignment(Pos.CENTER_LEFT);
         logoutButton.getStyleClass().add("nav-button");
@@ -81,8 +67,6 @@ public class SidebarNavigation extends VBox {
 
         getChildren().addAll(
                 brand,
-                profile,
-                menuTitle,
                 menu,
                 spacer,
                 logoutButton,
@@ -131,14 +115,15 @@ public class SidebarNavigation extends VBox {
     }
 
     public enum Screen {
-        DASHBOARD("▦   Dashboard"),
-        STUDENT_PROFILE("♙   Student Profile"),
-        CAREER_EXPLORATION("◎   Career Exploration"),
-        LEARNING_ROADMAP("◇   Learning Roadmap"),
-        STUDY_TASKS("✓   Study Tasks"),
-        LEARNING_RESOURCES("▤   Learning Resources"),
-        STUDY_SCHEDULE("▣   Study Schedule"),
-        MY_PROGRESS("▥   My Progress");
+        DASHBOARD("⌂   Dashboard"),
+        STUDENT_PROFILE("♟   My Profile"),
+        CAREER_EXPLORATION("▰   Career Exploration"),
+        LEARNING_ROADMAP("⌖   Learning Roadmap"),
+        LEARNING_RESOURCES("▣   Learning Resources"),
+        STUDY_TASKS("☑   Study Tasks"),
+        MY_PROGRESS("▥   My Progress"),
+        STUDY_SCHEDULE("▦   Study Schedule"),
+        SETTINGS("⚙   Settings");
 
         private final String buttonText;
 

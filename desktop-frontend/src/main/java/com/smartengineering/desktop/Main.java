@@ -1,23 +1,34 @@
 package com.smartengineering.desktop;
 
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.screens.AdminDashboardView;
 import com.smartengineering.desktop.screens.LoginView;
+import com.smartengineering.desktop.screens.SettingsSupport;
 import com.smartengineering.desktop.service.AuthenticationApiService;
 import com.smartengineering.desktop.service.AuthSessionStore;
 import com.smartengineering.desktop.service.AuthSessionStore.StoredSession;
+import com.smartengineering.desktop.service.SettingsStore;
+import com.smartengineering.desktop.service.ThemeSupport;
 
 import javafx.application.Platform;
 import javafx.application.Application;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.util.Optional;
 import java.util.Objects;
+import java.util.logging.Logger;
 
 public class Main extends Application {
+
+    private static final Logger LOGGER =
+            Logger.getLogger(Main.class.getName());
 
     private Stage stage;
     private AuthenticationApiService authService;
@@ -128,17 +139,32 @@ public class Main extends Application {
     }
 
     private void showDashboard(AuthSession session) {
+        DashboardDestination destination = dashboardDestination(session);
+        if (destination == DashboardDestination.UNSUPPORTED) {
+            showSessionAlert(
+                    Alert.AlertType.ERROR,
+                    "Account role unavailable",
+                    "This account cannot access a dashboard."
+            );
+            return;
+        }
+
         activeSession = session;
-        DashboardView dashboard = new DashboardView(
-                session,
-                () -> logout(session)
-        );
-        stage.setMinWidth(950);
-        stage.setMinHeight(650);
-        Scene scene = new Scene(dashboard.getView(), 1240, 800);
-        applyTheme(scene);
+        Parent dashboardView = destination == DashboardDestination.ADMIN
+                ? new AdminDashboardView(session, () -> logout(session))
+                        .getView()
+                : new DashboardView(session, () -> logout(session))
+                        .getView();
+        Rectangle2D visibleBounds = Screen.getPrimary().getVisualBounds();
+        double width = Math.min(1240, visibleBounds.getWidth());
+        double height = Math.min(800, visibleBounds.getHeight());
+        stage.setMinWidth(Math.min(950, visibleBounds.getWidth()));
+        stage.setMinHeight(Math.min(650, visibleBounds.getHeight()));
+        Scene scene = new Scene(dashboardView, width, height);
+        applyDashboardTheme(scene, session.userId());
         stage.setScene(scene);
         stage.show();
+        stage.setMaximized(true);
         stage.toFront();
         stage.requestFocus();
         try {
@@ -150,6 +176,23 @@ public class Main extends Application {
                     "You are signed in, but will need to sign in again after closing the app."
             );
         }
+    }
+
+    static DashboardDestination dashboardDestination(AuthSession session) {
+        Objects.requireNonNull(session, "session");
+        if ("ADMIN".equalsIgnoreCase(session.role())) {
+            return DashboardDestination.ADMIN;
+        }
+        if ("STUDENT".equalsIgnoreCase(session.role())) {
+            return DashboardDestination.STUDENT;
+        }
+        return DashboardDestination.UNSUPPORTED;
+    }
+
+    enum DashboardDestination {
+        ADMIN,
+        STUDENT,
+        UNSUPPORTED
     }
 
     private void logout(AuthSession session) {
@@ -224,6 +267,22 @@ public class Main extends Application {
                 getClass().getResource("/styles.css"),
                 "Pathfinder stylesheet is missing"
         ).toExternalForm());
+    }
+
+    private void applyDashboardTheme(Scene scene, long userId) {
+        applyTheme(scene);
+        try {
+            ThemeSupport.apply(
+                    scene,
+                    SettingsStore.forUser(userId).load()
+            );
+        } catch (IllegalStateException | SecurityException exception) {
+            LOGGER.warning(
+                    "Could not load saved application theme; using Light. " +
+                            exception.getMessage()
+            );
+            ThemeSupport.apply(scene, SettingsSupport.defaults());
+        }
     }
 
     public static void main(String[] args) {

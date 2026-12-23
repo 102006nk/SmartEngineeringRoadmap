@@ -56,6 +56,36 @@ public class UserAccountDAO {
                 .findFirst();
     }
 
+    boolean existsByEmail(String email) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM users
+                            WHERE email = ?
+                        )
+                        """,
+                Boolean.class,
+                email
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    void insertAdmin(
+            String name,
+            String email,
+            String passwordHash) {
+        jdbcTemplate.update(
+                """
+                        INSERT INTO users (name, email, password_hash, role)
+                        VALUES (?, ?, ?, 'ADMIN')
+                        """,
+                name,
+                email,
+                passwordHash
+        );
+    }
+
     public UserAccount insert(
             String name,
             String email,
@@ -75,7 +105,7 @@ public class UserAccountDAO {
             return statement;
         }, keyHolder);
 
-        Number generatedId = keyHolder.getKey();
+        Number generatedId = generatedKey(keyHolder);
         if (generatedId == null) {
             throw new IllegalStateException(
                     "The database did not return a user ID."
@@ -84,6 +114,24 @@ public class UserAccountDAO {
         return findByEmail(email).orElseThrow(() -> new IllegalStateException(
                 "The registered account could not be loaded."
         ));
+    }
+
+    private static Number generatedKey(KeyHolder keyHolder) {
+        if (keyHolder.getKeys() != null) {
+            for (Object value : keyHolder.getKeys().values()) {
+                if (value instanceof Number number) {
+                    return number;
+                }
+            }
+        }
+        for (java.util.Map<String, Object> keys : keyHolder.getKeyList()) {
+            for (Object value : keys.values()) {
+                if (value instanceof Number number) {
+                    return number;
+                }
+            }
+        }
+        return null;
     }
 
     public record UserAccount(

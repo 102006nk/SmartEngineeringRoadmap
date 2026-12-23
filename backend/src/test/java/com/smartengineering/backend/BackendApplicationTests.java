@@ -855,7 +855,15 @@ class BackendApplicationTests {
 			statement.setString(3, passwordEncoder.encode(TEST_PASSWORD));
 			return statement;
 		}, keyHolder);
-		Number generatedId = keyHolder.getKey();
+		Number generatedId = keyHolder.getKeys() == null
+				? null
+				: keyHolder.getKeys().entrySet().stream()
+						.filter(entry -> "USER_ID".equalsIgnoreCase(entry.getKey()))
+						.map(java.util.Map.Entry::getValue)
+						.filter(Number.class::isInstance)
+						.map(Number.class::cast)
+						.findFirst()
+						.orElse(null);
 		if (generatedId == null) {
 			throw new AssertionError("The test user ID was not generated.");
 		}

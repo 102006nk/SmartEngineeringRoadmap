@@ -1,0 +1,544 @@
+.admin-dashboard-root {
+    -fx-font-family: "Segoe UI", "Arial", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #f3f7fd;
+}
+
+.admin-workspace {
+    -fx-background-color: #f3f7fd;
+}
+
+.admin-sidebar {
+    -fx-background-color: #082b59;
+    -fx-padding: 22 12 16 12;
+}
+
+.admin-brand {
+    -fx-padding: 6 4 16 4;
+}
+
+.admin-logo-mark {
+    -fx-min-width: 68;
+    -fx-min-height: 60;
+    -fx-max-width: 68;
+    -fx-max-height: 60;
+}
+
+.admin-brand-icon {
+    -fx-fill: #24a7f2;
+    -fx-scale-x: 2.45;
+    -fx-scale-y: 2.45;
+}
+
+.admin-brand-name {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 15px;
+    -fx-font-weight: 800;
+    -fx-text-alignment: center;
+    -fx-line-spacing: 2px;
+}
+
+.admin-sidebar-divider {
+    -fx-background-color: rgba(215, 229, 248, 0.18);
+    -fx-min-height: 1;
+    -fx-max-height: 1;
+}
+
+.admin-navigation {
+    -fx-padding: 8 0 0 0;
+}
+
+.admin-nav-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-padding: 9 10;
+    -fx-text-fill: #e7eef9;
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-cursor: hand;
+    -fx-graphic-text-gap: 13;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+
+.admin-nav-button:hover {
+    -fx-background-color: #123b70;
+}
+
+.admin-nav-button-active {
+    -fx-background-color: #0764cd;
+    -fx-text-fill: #ffffff;
+}
+
+.admin-nav-button-active:hover {
+    -fx-background-color: #075bb9;
+}
+
+.admin-navigation-icon,
+.admin-logout-icon {
+    -fx-fill: #f7fbff;
+    -fx-scale-x: 0.82;
+    -fx-scale-y: 0.82;
+}
+
+.admin-logout-button {
+    -fx-border-color: rgba(215, 229, 248, 0.24) transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-background-radius: 0;
+    -fx-padding: 18 12 14 12;
+}
+
+.admin-sidebar-footer {
+    -fx-padding: 14 7 0 7;
+    -fx-text-fill: #b6c8e3;
+    -fx-font-size: 11px;
+    -fx-font-style: italic;
+}
+
+.admin-header {
+    -fx-background-color: #f3f7fd;
+    -fx-padding: 22 26 15 26;
+    -fx-min-height: 98;
+}
+
+.admin-welcome-title {
+    -fx-text-fill: #0e2853;
+    -fx-font-size: 25px;
+    -fx-font-weight: 800;
+}
+
+.admin-welcome-subtitle {
+    -fx-text-fill: #526785;
+    -fx-font-size: 12px;
+}
+
+.admin-notification {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 22;
+    -fx-border-color: #dce5f1;
+    -fx-border-radius: 22;
+    -fx-min-width: 38;
+    -fx-min-height: 38;
+    -fx-max-width: 38;
+    -fx-max-height: 38;
+}
+
+.admin-notification-icon {
+    -fx-fill: #294a79;
+    -fx-scale-x: 0.78;
+    -fx-scale-y: 0.78;
+}
+
+.admin-profile {
+    -fx-padding: 0 3 0 0;
+}
+
+.admin-profile-avatar {
+    -fx-background-color: #0c3977;
+    -fx-background-radius: 20;
+    -fx-min-width: 40;
+    -fx-min-height: 40;
+    -fx-max-width: 40;
+    -fx-max-height: 40;
+}
+
+.admin-profile-initial {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 16px;
+    -fx-font-weight: 800;
+}
+
+.admin-profile-name {
+    -fx-text-fill: #152e55;
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+}
+
+.admin-profile-role {
+    -fx-text-fill: #71819a;
+    -fx-font-size: 10px;
+}
+
+.admin-refresh-button,
+.admin-retry-button {
+    -fx-background-color: #0a63c7;
+    -fx-background-radius: 8;
+    -fx-border-color: #0a63c7;
+    -fx-border-radius: 8;
+    -fx-padding: 9 13;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+}
+
+.admin-refresh-button:hover,
+.admin-retry-button:hover {
+    -fx-background-color: #0755aa;
+}
+
+.admin-refresh-button:disabled,
+.admin-retry-button:disabled {
+    -fx-opacity: 0.65;
+}
+
+.admin-refresh-icon {
+    -fx-fill: #ffffff;
+    -fx-scale-x: 0.68;
+    -fx-scale-y: 0.68;
+}
+
+.admin-scroll,
+.admin-scroll > .viewport {
+    -fx-background-color: #f3f7fd;
+}
+
+.admin-scroll {
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+
+.admin-module-scroll {
+    -fx-fit-to-width: true;
+}
+
+.admin-module-scroll,
+.admin-module-scroll > .viewport {
+    -fx-min-height: 0;
+    -fx-min-width: 0;
+}
+
+.admin-module-scroll .scroll-bar:vertical {
+    -fx-opacity: 1;
+    -fx-padding: 2;
+    -fx-pref-width: 14;
+}
+
+.admin-page-content {
+    -fx-background-color: #f3f7fd;
+}
+
+.admin-status-row {
+    -fx-min-height: 20;
+    -fx-padding: 0 2;
+}
+
+.admin-status-text {
+    -fx-font-size: 10px;
+}
+
+.admin-status-muted {
+    -fx-text-fill: #75849a;
+}
+
+.admin-status-success {
+    -fx-text-fill: #13815f;
+}
+
+.admin-status-error {
+    -fx-text-fill: #b42318;
+}
+
+.admin-primary-metrics,
+.admin-secondary-metrics,
+.admin-overview-row,
+.admin-bottom-row {
+    -fx-max-width: 100000;
+}
+
+.admin-metric-card {
+    -fx-background-radius: 13;
+    -fx-border-radius: 13;
+    -fx-border-width: 1;
+    -fx-padding: 15 14;
+    -fx-min-height: 100;
+    -fx-effect: dropshadow(gaussian, rgba(20, 45, 80, 0.07), 12, 0, 0, 3);
+}
+
+.admin-metric-card-blue {
+    -fx-background-color: #eaf2ff;
+    -fx-border-color: #cfe0fb;
+}
+
+.admin-metric-card-green {
+    -fx-background-color: #e4f6f1;
+    -fx-border-color: #c9eade;
+}
+
+.admin-metric-card-purple {
+    -fx-background-color: #f0ebff;
+    -fx-border-color: #ded3fb;
+}
+
+.admin-metric-card-mint {
+    -fx-background-color: #eaf6ed;
+    -fx-border-color: #d3ead8;
+}
+
+.admin-icon-badge {
+    -fx-background-radius: 32;
+    -fx-min-width: 48;
+    -fx-min-height: 48;
+    -fx-max-width: 48;
+    -fx-max-height: 48;
+}
+
+.admin-metric-icon-blue {
+    -fx-background-color: #1261c5;
+}
+
+.admin-metric-icon-green {
+    -fx-background-color: #0ba781;
+}
+
+.admin-metric-icon-purple {
+    -fx-background-color: #7657d5;
+}
+
+.admin-metric-icon-mint {
+    -fx-background-color: #31b67e;
+}
+
+.admin-icon {
+    -fx-fill: #ffffff;
+    -fx-scale-x: 0.9;
+    -fx-scale-y: 0.9;
+}
+
+.admin-metric-title {
+    -fx-text-fill: #334968;
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+}
+
+.admin-metric-value {
+    -fx-text-fill: #102b56;
+    -fx-font-size: 24px;
+    -fx-font-weight: 800;
+}
+
+.admin-compact-card {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 10;
+    -fx-border-color: #e2e9f2;
+    -fx-border-radius: 10;
+    -fx-padding: 8 12;
+    -fx-min-height: 57;
+    -fx-effect: none;
+    -fx-min-width: 0;
+}
+
+.admin-page-content,
+.admin-page-content > *,
+.admin-compact-card > .text-field,
+.admin-compact-card > .text-area,
+.admin-compact-card > .combo-box,
+.admin-compact-card > .date-picker {
+    -fx-min-width: 0;
+}
+
+.admin-compact-card .text-area {
+    -fx-pref-height: 58;
+}
+
+.admin-compact-icon {
+    -fx-background-color: #edf3fb;
+    -fx-background-radius: 19;
+    -fx-min-width: 34;
+    -fx-min-height: 34;
+    -fx-max-width: 34;
+    -fx-max-height: 34;
+}
+
+.admin-compact-icon .admin-icon {
+    -fx-fill: #2b67a9;
+    -fx-scale-x: 0.68;
+    -fx-scale-y: 0.68;
+}
+
+.admin-compact-title {
+    -fx-text-fill: #5a6e89;
+    -fx-font-size: 10px;
+    -fx-font-weight: 600;
+}
+
+.admin-compact-value {
+    -fx-text-fill: #17335d;
+    -fx-font-size: 16px;
+    -fx-font-weight: 800;
+}
+
+.admin-data-panel {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 13;
+    -fx-border-color: #e1e8f1;
+    -fx-border-radius: 13;
+    -fx-effect: dropshadow(gaussian, rgba(20, 45, 80, 0.06), 11, 0, 0, 3);
+}
+
+.admin-overview-row .admin-data-panel {
+    -fx-min-height: 209;
+}
+
+.admin-panel-title {
+    -fx-text-fill: #132d57;
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+}
+
+.admin-panel-icon {
+    -fx-background-color: #eaf2ff;
+    -fx-background-radius: 17;
+    -fx-min-width: 32;
+    -fx-min-height: 32;
+    -fx-max-width: 32;
+    -fx-max-height: 32;
+}
+
+.admin-panel-icon .admin-icon {
+    -fx-fill: #1d67c4;
+    -fx-scale-x: 0.68;
+    -fx-scale-y: 0.68;
+}
+
+.admin-empty-icon-backdrop {
+    -fx-background-color: #f1f5fb;
+    -fx-background-radius: 27;
+    -fx-min-width: 54;
+    -fx-min-height: 54;
+    -fx-max-width: 54;
+    -fx-max-height: 54;
+}
+
+.admin-empty-icon {
+    -fx-fill: #8ca3c1;
+    -fx-scale-x: 0.82;
+    -fx-scale-y: 0.82;
+}
+
+.admin-empty-message {
+    -fx-text-fill: #71819a;
+    -fx-font-size: 10px;
+    -fx-text-alignment: center;
+    -fx-max-width: 280;
+}
+
+.admin-promo-panel {
+    -fx-background-color: linear-gradient(to bottom right, #0b3976, #062856);
+    -fx-background-radius: 13;
+    -fx-effect: dropshadow(gaussian, rgba(10, 43, 87, 0.18), 14, 0, 0, 4);
+    -fx-min-height: 174;
+}
+
+.admin-promo-illustration {
+    -fx-min-width: 64;
+    -fx-pref-width: 80;
+    -fx-max-width: 84;
+    -fx-min-height: 118;
+}
+
+.admin-promo-cap {
+    -fx-fill: #2caaf4;
+    -fx-scale-x: 2.45;
+    -fx-scale-y: 2.45;
+}
+
+.admin-book-blue {
+    -fx-fill: #1265bd;
+    -fx-stroke: #9dcaff;
+    -fx-stroke-width: 1.2;
+}
+
+.admin-book-light {
+    -fx-fill: #e5f1ff;
+    -fx-stroke: #8eb6e2;
+    -fx-stroke-width: 1.2;
+}
+
+.admin-book-green {
+    -fx-fill: #40b98d;
+    -fx-stroke: #bcebd7;
+    -fx-stroke-width: 1.2;
+}
+
+.admin-promo-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 15px;
+    -fx-font-weight: 800;
+}
+
+.admin-promo-subtitle {
+    -fx-text-fill: #c4d9f4;
+    -fx-font-size: 10px;
+}
+
+.admin-promo-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 18;
+    -fx-border-color: #9dcaff;
+    -fx-border-radius: 18;
+    -fx-padding: 7 8;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 9px;
+    -fx-font-weight: 700;
+}
+
+.admin-promo-button:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.12);
+}
+
+.admin-promo-button-icon {
+    -fx-fill: #ffffff;
+    -fx-scale-x: 0.56;
+    -fx-scale-y: 0.56;
+}
+
+.admin-dashboard-root.app-theme-dark,
+.admin-dashboard-root.app-theme-dark .admin-workspace,
+.admin-dashboard-root.app-theme-dark .admin-header,
+.admin-dashboard-root.app-theme-dark .admin-scroll,
+.admin-dashboard-root.app-theme-dark .admin-scroll > .viewport,
+.admin-dashboard-root.app-theme-dark .admin-page-content {
+    -fx-background-color: #111a28;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-welcome-title,
+.admin-dashboard-root.app-theme-dark .admin-panel-title,
+.admin-dashboard-root.app-theme-dark .admin-profile-name {
+    -fx-text-fill: #f1f5fb;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-welcome-subtitle,
+.admin-dashboard-root.app-theme-dark .admin-profile-role,
+.admin-dashboard-root.app-theme-dark .admin-empty-message {
+    -fx-text-fill: #a7b5c9;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-notification,
+.admin-dashboard-root.app-theme-dark .admin-compact-card,
+.admin-dashboard-root.app-theme-dark .admin-data-panel {
+    -fx-background-color: #182438;
+    -fx-border-color: #2c3b52;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-compact-title,
+.admin-dashboard-root.app-theme-dark .admin-metric-title {
+    -fx-text-fill: #c2cede;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-compact-value,
+.admin-dashboard-root.app-theme-dark .admin-metric-value {
+    -fx-text-fill: #f1f5fb;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-empty-icon-backdrop,
+.admin-dashboard-root.app-theme-dark .admin-compact-icon,
+.admin-dashboard-root.app-theme-dark .admin-panel-icon {
+    -fx-background-color: #24334a;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-notification-icon,
+.admin-dashboard-root.app-theme-dark .admin-panel-icon .admin-icon,
+.admin-dashboard-root.app-theme-dark .admin-compact-icon .admin-icon {
+    -fx-fill: #b7c9e3;
+}

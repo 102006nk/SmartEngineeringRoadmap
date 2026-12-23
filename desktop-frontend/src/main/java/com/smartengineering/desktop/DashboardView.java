@@ -2,6 +2,8 @@ package com.smartengineering.desktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.model.LearningResource;
+import com.smartengineering.desktop.model.Roadmap;
 import com.smartengineering.desktop.model.StudySchedule;
 import com.smartengineering.desktop.service.DashboardApiService;
 import com.smartengineering.desktop.service.AuthenticationApiService;
@@ -15,9 +17,12 @@ import com.smartengineering.desktop.screens.MyProgressView;
 import com.smartengineering.desktop.screens.StudentProfileView;
 import com.smartengineering.desktop.screens.StudyScheduleView;
 import com.smartengineering.desktop.screens.StudyTasksView;
+import com.smartengineering.desktop.screens.SettingsView;
 import com.smartengineering.desktop.service.StudyScheduleApiService;
 import com.smartengineering.desktop.service.StudyTaskApiService;
 import com.smartengineering.desktop.service.StudyTaskApiService.StudyTask;
+import com.smartengineering.desktop.service.RoadmapApiService;
+import com.smartengineering.desktop.service.LearningResourceApiService;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -36,6 +41,9 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.RowConstraints;
 import javafx.scene.shape.Circle;
 
 import java.net.URI;
@@ -57,6 +65,7 @@ public class DashboardView {
 
     private final BorderPane root;
     private final BorderPane workspace = new BorderPane();
+    private final HBox appTopbar;
     private final DashboardApiService apiClient;
     private final AuthenticationApiService authService =
             new AuthenticationApiService();
@@ -64,9 +73,15 @@ public class DashboardView {
     private final GitHubOAuthFlow gitHubOAuthFlow = new GitHubOAuthFlow();
     private final StudyTaskApiService taskApi;
     private final StudyScheduleApiService scheduleApi;
+    private final RoadmapApiService roadmapApi;
+    private final LearningResourceApiService resourceApi;
     private final AuthSession session;
+    private final Runnable onLogout;
     private final SidebarNavigation sidebarNavigation;
     private final ScrollPane dashboardContent;
+    private SettingsView settingsView;
+    private SidebarNavigation.Screen currentScreen =
+            SidebarNavigation.Screen.DASHBOARD;
 
     private final Label roadmapValue = new Label("Loading...");
     private final Label completedRoadmapValue = new Label("Loading...");
@@ -96,6 +111,13 @@ public class DashboardView {
     private final Button githubButton = new Button("Connect GitHub");
     private final VBox upcomingTaskRows = new VBox(9);
     private final VBox todayScheduleRows = new VBox(9);
+    private final VBox roadmapRows = new VBox(8);
+    private final VBox weeklyChartRows = new VBox(8);
+    private final VBox continueLearningContent = new VBox(8);
+    private final Label roadmapPanelProgress = new Label("0%");
+    private final ProgressBar roadmapPanelBar = new ProgressBar(0);
+    private boolean roadmapRequestInProgress;
+    private boolean resourceRequestInProgress;
     private final ProgressIndicator loadingIndicator = new ProgressIndicator();
     private final ProgressIndicator tasksLoadingIndicator =
             new ProgressIndicator();
@@ -110,11 +132,14 @@ public class DashboardView {
 
     public DashboardView(AuthSession session, Runnable onLogout) {
         this.session = java.util.Objects.requireNonNull(session);
+        this.onLogout = java.util.Objects.requireNonNull(onLogout);
         root = new BorderPane();
         root.getStyleClass().add("app-root");
         apiClient = new DashboardApiService(session);
         taskApi = new StudyTaskApiService(session);
         scheduleApi = new StudyScheduleApiService(session);
+        roadmapApi = new RoadmapApiService(session);
+        resourceApi = new LearningResourceApiService(session);
         retryButton.setOnAction(event -> loadDashboard());
         tasksRetryButton.setOnAction(event -> loadUpcomingTasks());
         scheduleRetryButton.setOnAction(event -> loadTodaySchedule());
@@ -128,11 +153,12 @@ public class DashboardView {
         sidebarNavigation = new SidebarNavigation(
                 this::navigateTo,
                 session.name(),
-                onLogout
+                this::handleLogout
         );
         root.setLeft(sidebarNavigation);
         workspace.getStyleClass().add("main-area");
-        workspace.setTop(createTopbar());
+        appTopbar = createTopbar();
+        workspace.setTop(appTopbar);
         dashboardContent = createDashboardContent();
         workspace.setCenter(dashboardContent);
         root.setCenter(workspace);
@@ -147,7 +173,25 @@ public class DashboardView {
     }
 
     private void navigateTo(SidebarNavigation.Screen screen) {
+        if (screen == SidebarNavigation.Screen.SETTINGS
+                && currentScreen == SidebarNavigation.Screen.SETTINGS) {
+            sidebarNavigation.selectScreen(screen);
+            return;
+        }
+        if (currentScreen == SidebarNavigation.Screen.SETTINGS
+                && settingsView != null
+                && !settingsView.confirmNavigation()) {
+            sidebarNavigation.selectScreen(currentScreen);
+            return;
+        }
+        settingsView = null;
         sidebarNavigation.selectScreen(screen);
+        currentScreen = screen;
+        workspace.setTop(
+                screen == SidebarNavigation.Screen.STUDENT_PROFILE
+                        ? null
+                        : appTopbar
+        );
         Parent content;
 
         switch (screen) {
@@ -165,7 +209,12 @@ public class DashboardView {
                 content = new CareerExplorationView(session).getView();
                 break;
             case LEARNING_ROADMAP:
-                content = new LearningRoadmapView(session).getView();
+                content = new LearningRoadmapView(
+                        session,
+                        () -> navigateTo(
+                                SidebarNavigation.Screen.CAREER_EXPLORATION
+                        )
+                ).getView();
                 break;
             case STUDY_TASKS:
                 content = new StudyTasksView(
@@ -186,7 +235,17 @@ public class DashboardView {
                 ).getView();
                 break;
             case MY_PROGRESS:
-                content = new MyProgressView(apiClient).getView();
+                content = new MyProgressView(apiClient, session).getView();
+                break;
+            case SETTINGS:
+                settingsView = new SettingsView(
+                        session,
+                        () -> navigateTo(
+                                SidebarNavigation.Screen.STUDENT_PROFILE
+                        ),
+                        this::handleLogout
+                );
+                content = settingsView.getView();
                 break;
             default:
                 throw new IllegalArgumentException(
@@ -197,25 +256,26 @@ public class DashboardView {
         workspace.setCenter(content);
     }
 
-    private HBox createTopbar() {
-        Label eyebrow = new Label("STUDENT WORKSPACE");
-        eyebrow.getStyleClass().add("eyebrow");
-        Label title = new Label("Plan with purpose. Learn with direction.");
-        title.getStyleClass().add("topbar-title");
-        VBox heading = new VBox(4, eyebrow, title);
+    private void handleLogout() {
+        if (currentScreen == SidebarNavigation.Screen.SETTINGS
+                && settingsView != null
+                && !settingsView.confirmNavigation()) {
+            sidebarNavigation.selectScreen(currentScreen);
+            return;
+        }
+        settingsView = null;
+        onLogout.run();
+    }
 
+    private HBox createTopbar() {
+        Label title = new Label("Welcome back, " + displayOr(session.name(), "Student") + "!");
+        title.getStyleClass().add("welcome-title");
+        Label subtitle = new Label("Here's your learning progress at a glance.");
+        subtitle.getStyleClass().add("welcome-subtitle");
+        VBox heading = new VBox(4, title, subtitle);
+        heading.getStyleClass().add("dashboard-heading");
         HBox user = createUserBadge();
-        gmailStatus.getStyleClass().add("body-muted");
-        gmailButton.getStyleClass().add("secondary-button");
-        gmailButton.setOnAction(event -> toggleGmailConnection());
-        VBox gmailControl = new VBox(4, gmailStatus, gmailButton);
-        gmailControl.setAlignment(Pos.CENTER_RIGHT);
-        githubStatus.getStyleClass().add("body-muted");
-        githubButton.getStyleClass().add("secondary-button");
-        githubButton.setOnAction(event -> toggleGitHubConnection());
-        VBox githubControl = new VBox(4, githubStatus, githubButton);
-        githubControl.setAlignment(Pos.CENTER_RIGHT);
-        HBox topbar = new HBox(18, heading, githubControl, gmailControl, user);
+        HBox topbar = new HBox(18, heading, user);
         topbar.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(heading, Priority.ALWAYS);
         topbar.getStyleClass().add("topbar");
@@ -416,20 +476,8 @@ public class DashboardView {
 
     private ScrollPane createDashboardContent() {
         VBox content = new VBox(20);
-        content.setPadding(new Insets(26, 30, 34, 30));
+        content.setPadding(new Insets(20, 28, 28, 28));
         content.getStyleClass().addAll("page-content", "dashboard-content");
-
-        Label welcome = new Label("Welcome back");
-        welcome.getStyleClass().add("welcome-title");
-
-        Label description = new Label(
-                "Plan your learning, manage your time and track your progress."
-        );
-
-        description.getStyleClass().add("welcome-subtitle");
-
-        VBox heading = new VBox(8, welcome, description);
-        heading.getStyleClass().add("dashboard-heading");
 
         FlowPane cards = new FlowPane();
         cards.setHgap(14);
@@ -437,41 +485,42 @@ public class DashboardView {
         cards.setAlignment(Pos.TOP_LEFT);
         cards.getStyleClass().add("dashboard-stat-grid");
         cards.getChildren().addAll(
-                createCard("↗", "Total roadmaps", roadmapValue,
-                        "Learning paths in your plan", "mint"),
-                createCard("✓", "Completed roadmaps", completedRoadmapValue,
-                        "Learning paths finished", "blue"),
-                createCard("▣", "Total tasks", taskValue,
-                        "Tasks in your study plan", "violet"),
-                createCard("✓", "Completed tasks", completedValue,
-                        "Tasks finished", "mint"),
-                createCard("◷", "Pending tasks", pendingTaskValue,
-                        "Tasks still to complete", "amber"),
-                createCard("▤", "Total resources", resourceValue,
-                        "Resources in your learning plan", "blue"),
-                createCard("✓", "Completed resources", completedResourceValue,
-                        "Resources completed", "mint"),
-                createCard("◉", "Overall progress", progressValue,
-                        "Across your learning plan", "violet")
+                createCard("⌖", "Roadmaps", roadmapValue,
+                        "Learning paths in your plan", "blue"),
+                createCard("✓", "Tasks Completed", taskValue,
+                        "Completed tasks", "mint"),
+                createCard("▣", "Resources Completed", resourceValue,
+                        "Learning resources", "violet"),
+                createCard("▥", "Overall Progress", progressValue,
+                        "Across your learning plan", "green")
         );
 
-        VBox progressBox = createProgressPanel();
-        FlowPane activityPanels = new FlowPane();
-        activityPanels.setHgap(16);
-        activityPanels.setVgap(16);
-        activityPanels.setAlignment(Pos.TOP_LEFT);
-        activityPanels.getStyleClass().add("dashboard-activity-grid");
-        activityPanels.getChildren().addAll(
-                createUpcomingTasksPanel(),
-                createTodaySchedulePanel()
-        );
+        GridPane layout = new GridPane();
+        layout.setHgap(16);
+        layout.setVgap(16);
+        layout.getStyleClass().add("dashboard-layout");
+        ColumnConstraints left = new ColumnConstraints();
+        left.setPercentWidth(58);
+        left.setHgrow(Priority.ALWAYS);
+        ColumnConstraints right = new ColumnConstraints();
+        right.setPercentWidth(42);
+        right.setHgrow(Priority.ALWAYS);
+        layout.getColumnConstraints().addAll(left, right);
+        VBox roadmapPanel = createLearningRoadmapPanel();
+        VBox upcomingPanel = createUpcomingTasksPanel();
+        VBox weeklyPanel = createWeeklyProgressPanel();
+        VBox continuePanel = createContinueLearningPanel();
+        GridPane.setHgrow(roadmapPanel, Priority.ALWAYS);
+        GridPane.setHgrow(upcomingPanel, Priority.ALWAYS);
+        GridPane.setHgrow(weeklyPanel, Priority.ALWAYS);
+        GridPane.setHgrow(continuePanel, Priority.ALWAYS);
+        layout.add(roadmapPanel, 0, 0);
+        layout.add(upcomingPanel, 1, 0);
+        layout.add(weeklyPanel, 0, 1);
+        layout.add(continuePanel, 1, 1);
+        GridPane.setHgrow(layout, Priority.ALWAYS);
 
-        content.getChildren().addAll(
-                heading,
-                cards,
-                progressBox,
-                activityPanels
-        );
+        content.getChildren().addAll(cards, layout);
 
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setFitToWidth(true);
@@ -487,12 +536,12 @@ public class DashboardView {
             String description,
             String accent) {
         VBox card = new VBox(11);
-        card.setPadding(new Insets(17));
-        card.setMinWidth(190);
-        card.setPrefWidth(215);
-        card.setMaxWidth(250);
-        card.setMinHeight(132);
-        card.setPrefHeight(132);
+        card.setPadding(new Insets(16));
+        card.setMinWidth(205);
+        card.setPrefWidth(225);
+        card.setMaxWidth(Double.MAX_VALUE);
+        card.setMinHeight(104);
+        card.setPrefHeight(104);
         card.getStyleClass().addAll("surface-card", "dashboard-stat-card");
 
         Label icon = new Label(iconText);
@@ -511,6 +560,74 @@ public class DashboardView {
         card.getChildren().addAll(titleRow, valueLabel, descriptionLabel);
 
         return card;
+    }
+
+    private VBox createLearningRoadmapPanel() {
+        VBox panel = new VBox(14);
+        panel.setPadding(new Insets(20));
+        panel.setMinHeight(245);
+        panel.getStyleClass().addAll("surface-card", "dashboard-progress-panel");
+
+        Label icon = new Label("⌖");
+        icon.getStyleClass().addAll("dashboard-panel-icon", "dashboard-panel-icon-blue");
+        Label title = new Label("My Learning Roadmap");
+        title.getStyleClass().add("card-title");
+        HBox titleText = new HBox(10, icon, title);
+        titleText.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(title, Priority.ALWAYS);
+
+        roadmapPanelProgress.getStyleClass().add("dashboard-completion-badge");
+        HBox heading = new HBox(10, titleText, roadmapPanelProgress);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titleText, Priority.ALWAYS);
+
+        roadmapPanelBar.setMaxWidth(Double.MAX_VALUE);
+        roadmapPanelBar.setPrefHeight(10);
+        roadmapPanelBar.getStyleClass().add("dashboard-progress-overall");
+        roadmapRows.getChildren().setAll(createEmptyState("Loading your learning roadmap..."));
+
+        panel.getChildren().addAll(heading, roadmapPanelBar, roadmapRows);
+        panel.setOnMouseClicked(event -> navigateTo(SidebarNavigation.Screen.LEARNING_ROADMAP));
+        return panel;
+    }
+
+    private VBox createWeeklyProgressPanel() {
+        VBox panel = new VBox(14);
+        panel.setPadding(new Insets(20));
+        panel.setMinHeight(205);
+        panel.getStyleClass().addAll("surface-card", "dashboard-progress-panel");
+
+        Label icon = new Label("▥");
+        icon.getStyleClass().addAll("dashboard-panel-icon", "dashboard-panel-icon-blue");
+        Label title = new Label("Weekly Study Progress");
+        title.getStyleClass().add("card-title");
+        HBox heading = new HBox(10, icon, title);
+        heading.setAlignment(Pos.CENTER_LEFT);
+
+        weeklyChartRows.setAlignment(Pos.BOTTOM_LEFT);
+        weeklyChartRows.getChildren().setAll(createEmptyState("Loading weekly study activity..."));
+        panel.getChildren().addAll(heading, weeklyChartRows);
+        return panel;
+    }
+
+    private VBox createContinueLearningPanel() {
+        VBox panel = new VBox(14);
+        panel.setPadding(new Insets(20));
+        panel.setMinHeight(205);
+        panel.getStyleClass().addAll("surface-card", "dashboard-progress-panel");
+
+        Label icon = new Label("▣");
+        icon.getStyleClass().addAll("dashboard-panel-icon", "dashboard-panel-icon-blue");
+        Label title = new Label("Continue Learning");
+        title.getStyleClass().add("card-title");
+        HBox heading = new HBox(10, icon, title);
+        heading.setAlignment(Pos.CENTER_LEFT);
+
+        continueLearningContent.getChildren().setAll(
+                createEmptyState("Loading a learning resource...")
+        );
+        panel.getChildren().addAll(heading, continueLearningContent);
+        return panel;
     }
 
     private VBox createProgressPanel() {
@@ -718,7 +835,141 @@ public class DashboardView {
     private void loadDashboard() {
         loadDashboardSummary();
         loadUpcomingTasks();
-        loadTodaySchedule();
+        loadLearningRoadmap();
+        loadContinueLearning();
+    }
+
+    private void loadLearningRoadmap() {
+        if (roadmapRequestInProgress) {
+            return;
+        }
+        roadmapRequestInProgress = true;
+        roadmapApi.getRoadmaps().whenComplete((roadmaps, error) ->
+                Platform.runLater(() -> {
+                    roadmapRequestInProgress = false;
+                    if (error != null) {
+                        roadmapRows.getChildren().setAll(
+                                createEmptyState("Your learning roadmap is unavailable.")
+                        );
+                        roadmapPanelProgress.setText("—");
+                        roadmapPanelBar.setProgress(0);
+                        return;
+                    }
+                    updateLearningRoadmap(roadmaps);
+                }));
+    }
+
+    private void updateLearningRoadmap(List<Roadmap> roadmaps) {
+        List<Roadmap.Item> items = roadmaps.stream()
+                .flatMap(roadmap -> roadmap.items() == null
+                        ? java.util.stream.Stream.<Roadmap.Item>empty()
+                        : roadmap.items().stream())
+                .sorted(Comparator.comparingInt(Roadmap.Item::sequenceOrder))
+                .limit(4)
+                .toList();
+
+        if (items.isEmpty()) {
+            roadmapRows.getChildren().setAll(
+                    createEmptyState("No roadmap items yet. Add or generate a roadmap to begin.")
+            );
+            roadmapPanelProgress.setText("0% Complete");
+            roadmapPanelBar.setProgress(0);
+            return;
+        }
+
+        long completed = items.stream()
+                .filter(item -> "COMPLETED".equalsIgnoreCase(item.status()))
+                .count();
+        double percentage = completed * 100.0 / items.size();
+        roadmapPanelProgress.setText(
+                String.format(Locale.ROOT, "%.0f%% Complete", percentage)
+        );
+        roadmapPanelBar.setProgress(percentage / 100.0);
+        roadmapRows.getChildren().setAll(items.stream()
+                .map(item -> createRoadmapRow(
+                        displayOr(item.itemTitle(), "Untitled roadmap item"),
+                        item.status()
+                ))
+                .toList());
+    }
+
+    private HBox createRoadmapRow(String title, String status) {
+        Circle indicator = new Circle(10);
+        indicator.getStyleClass().addAll(
+                "roadmap-status-circle",
+                statusStyleClass(status).replace("dashboard-status-", "roadmap-status-")
+        );
+
+        Label name = new Label(title);
+        name.setWrapText(true);
+        name.getStyleClass().add("roadmap-row-title");
+        HBox textRow = new HBox(12, indicator, name);
+        textRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(name, Priority.ALWAYS);
+
+        Label badge = new Label(displayStatus(status));
+        badge.getStyleClass().addAll(
+                "dashboard-status-pill",
+                statusStyleClass(status)
+        );
+        HBox row = new HBox(12, textRow, badge);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("roadmap-row");
+        return row;
+    }
+
+    private void loadContinueLearning() {
+        if (resourceRequestInProgress) {
+            return;
+        }
+        resourceRequestInProgress = true;
+        resourceApi.getResources().whenComplete((resources, error) ->
+                Platform.runLater(() -> {
+                    resourceRequestInProgress = false;
+                    if (error != null) {
+                        continueLearningContent.getChildren().setAll(
+                                createEmptyState("Learning resources are unavailable.")
+                        );
+                        return;
+                    }
+                    updateContinueLearning(resources);
+                }));
+    }
+
+    private void updateContinueLearning(List<LearningResource> resources) {
+        LearningResource resource = resources.stream()
+                .filter(item -> !"COMPLETED".equalsIgnoreCase(
+                        item.completionStatus() == null ? "" : item.completionStatus()
+                ))
+                .findFirst()
+                .orElse(resources.isEmpty() ? null : resources.get(0));
+
+        if (resource == null) {
+            continueLearningContent.getChildren().setAll(
+                    createEmptyState("No learning resources are available yet.")
+            );
+            return;
+        }
+
+        Label thumbnail = new Label("▰");
+        thumbnail.getStyleClass().add("continue-learning-thumbnail");
+        Label resourceTitle = new Label(displayOr(resource.resourceTitle(), "Learning resource"));
+        resourceTitle.setWrapText(true);
+        resourceTitle.getStyleClass().add("continue-learning-title");
+        Label description = new Label(displayOr(resource.description(), "Continue from your assigned learning content."));
+        description.setWrapText(true);
+        description.getStyleClass().add("continue-learning-description");
+        VBox text = new VBox(4, resourceTitle, description);
+        HBox.setHgrow(text, Priority.ALWAYS);
+
+        Button continueButton = new Button("▶   Continue Learning");
+        continueButton.getStyleClass().add("primary-button");
+        continueButton.setOnAction(event ->
+                navigateTo(SidebarNavigation.Screen.LEARNING_RESOURCES)
+        );
+        HBox contentRow = new HBox(14, thumbnail, text);
+        contentRow.setAlignment(Pos.CENTER_LEFT);
+        continueLearningContent.getChildren().setAll(contentRow, continueButton);
     }
 
     private void loadDashboardSummary() {
@@ -787,7 +1038,58 @@ public class DashboardView {
         );
     }
 
+    private void updateWeeklyProgress(List<StudyTask> tasks) {
+        LocalDate monday = LocalDate.now().with(java.time.DayOfWeek.MONDAY);
+        long scheduledThisWeek = tasks.stream()
+                .filter(task -> task.scheduledDate() != null
+                        && !task.scheduledDate().isBefore(monday)
+                        && !task.scheduledDate().isAfter(monday.plusDays(6)))
+                .count();
+
+        if (scheduledThisWeek == 0) {
+            weeklyChartRows.getChildren().setAll(
+                    createEmptyState("No scheduled tasks are available for this week.")
+            );
+            return;
+        }
+
+        HBox chart = new HBox(12);
+        chart.setAlignment(Pos.BOTTOM_CENTER);
+        chart.setMaxWidth(Double.MAX_VALUE);
+        chart.getStyleClass().add("weekly-chart");
+        String[] dayNames = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+        for (int dayIndex = 0; dayIndex < 7; dayIndex++) {
+            LocalDate day = monday.plusDays(dayIndex);
+            List<StudyTask> dayTasks = tasks.stream()
+                    .filter(task -> day.equals(task.scheduledDate()))
+                    .toList();
+            long completed = dayTasks.stream()
+                    .filter(task -> "COMPLETED".equalsIgnoreCase(task.status()))
+                    .count();
+            int percentage = dayTasks.isEmpty()
+                    ? 0
+                    : (int) Math.round(completed * 100.0 / dayTasks.size());
+
+            Label value = new Label(percentage + "%");
+            value.getStyleClass().add("weekly-chart-value");
+            javafx.scene.layout.Region bar = new javafx.scene.layout.Region();
+            bar.getStyleClass().add("weekly-chart-bar");
+            bar.setMinHeight(8);
+            bar.setPrefHeight(Math.max(8, percentage * 1.15));
+            bar.setPrefWidth(38);
+            bar.setMaxWidth(38);
+            Label name = new Label(dayNames[dayIndex]);
+            name.getStyleClass().add("weekly-chart-name");
+            VBox column = new VBox(5, value, bar, name);
+            column.setAlignment(Pos.BOTTOM_CENTER);
+            HBox.setHgrow(column, Priority.ALWAYS);
+            chart.getChildren().add(column);
+        }
+        weeklyChartRows.getChildren().setAll(chart);
+    }
+
     private void updateUpcomingTasks(List<StudyTask> tasks) {
+        updateWeeklyProgress(tasks);
         LocalDate today = LocalDate.now();
         List<StudyTask> upcoming = tasks.stream()
                 .filter(task -> task.scheduledDate() != null
@@ -991,10 +1293,10 @@ public class DashboardView {
 
         roadmapValue.setText(String.valueOf(totalRoadmaps));
         completedRoadmapValue.setText(String.valueOf(completedRoadmaps));
-        taskValue.setText(String.valueOf(totalTasks));
+        taskValue.setText(completedTasks + " / " + totalTasks);
         completedValue.setText(String.valueOf(completedTasks));
         pendingTaskValue.setText(String.valueOf(pendingTasks));
-        resourceValue.setText(String.valueOf(totalResources));
+        resourceValue.setText(completedResources + " / " + totalResources);
         completedResourceValue.setText(String.valueOf(completedResources));
 
         String overallPercent = String.format(Locale.ROOT, "%.1f%%", progress);

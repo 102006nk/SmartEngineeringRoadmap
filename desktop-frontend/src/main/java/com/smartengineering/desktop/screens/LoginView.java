@@ -5,6 +5,7 @@ import com.smartengineering.desktop.service.AuthenticationApiService;
 import com.smartengineering.desktop.service.GitHubOAuthFlow;
 import com.smartengineering.desktop.service.GoogleOAuthFlow;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
@@ -47,6 +48,9 @@ public class LoginView {
             "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$",
             Pattern.CASE_INSENSITIVE
     );
+    private static final int PASSWORD_RESET_LOGIN = 0;
+    private static final int PASSWORD_RESET_EMAIL = 1;
+    private static final int PASSWORD_RESET_CODE = 2;
 
     private final AuthenticationApiService authService;
     private final GoogleOAuthFlow googleOAuthFlow = new GoogleOAuthFlow();
@@ -62,10 +66,22 @@ public class LoginView {
     private final PasswordField passwordField = new PasswordField();
     private final TextField visiblePasswordField = new TextField();
     private final PasswordField confirmPasswordField = new PasswordField();
+    private final TextField resetEmailField = new TextField();
+    private final TextField resetCodeField = new TextField();
+    private final PasswordField resetNewPasswordField = new PasswordField();
+    private final PasswordField resetConfirmPasswordField =
+            new PasswordField();
     private final VBox nameGroup = new VBox(7);
     private final VBox emailGroup = new VBox(7);
     private final VBox passwordGroup = new VBox(7);
     private final VBox confirmPasswordGroup = new VBox(7);
+    private final VBox resetEmailGroup = new VBox(7);
+    private final VBox resetCodeGroup = new VBox(7);
+    private final VBox resetNewPasswordGroup = new VBox(7);
+    private final VBox resetConfirmPasswordGroup = new VBox(7);
+    private final VBox resetEmailStep = new VBox();
+    private final VBox resetCodeStep = new VBox();
+    private final VBox passwordResetPanel = new VBox();
     private final Button submitButton = new Button();
     private final Button modeButton = new Button();
     private final Button emailButton = new Button("Continue with Email");
@@ -73,6 +89,10 @@ public class LoginView {
     private final Button githubButton = new Button("Continue with GitHub");
     private final Button forgotPasswordButton =
             new Button("Forgot Password?");
+    private final Button sendResetCodeButton = new Button("Send code");
+    private final Button resetPasswordButton =
+            new Button("Reset password");
+    private final Button resetBackButton = new Button("Back to login");
     private final Button passwordVisibilityButton = new Button("◉");
     private final Label headingLabel = new Label();
     private final Label subtitleLabel = new Label();
@@ -83,6 +103,7 @@ public class LoginView {
     private HBox modeRow;
     private boolean registrationMode;
     private boolean requestInProgress;
+    private int passwordResetStep = PASSWORD_RESET_LOGIN;
 
     public LoginView(
             AuthenticationApiService authService,
@@ -297,11 +318,73 @@ public class LoginView {
         Region forgotSpacer = new Region();
         HBox.setHgrow(forgotSpacer, Priority.ALWAYS);
         forgotPasswordButton.getStyleClass().add("login-link-button");
-        forgotPasswordButton.setOnAction(event -> showStatus(
-                "Password reset is coming soon.",
-                "login-status-info"
-        ));
+        forgotPasswordButton.setOnAction(event -> beginPasswordReset());
         forgotPasswordRow.getChildren().addAll(forgotSpacer, forgotPasswordButton);
+
+        resetEmailField.setPromptText("Enter your email address");
+        resetCodeField.setPromptText("6-digit reset code");
+        resetNewPasswordField.setPromptText("Enter a new password");
+        resetConfirmPasswordField.setPromptText("Confirm your new password");
+        configureInput(resetEmailField);
+        configureInput(resetCodeField);
+        configureInput(resetNewPasswordField);
+        configureInput(resetConfirmPasswordField);
+        resetEmailGroup.getChildren().addAll(
+                fieldLabel("Email Address"),
+                createInputRow("✉", resetEmailField, "login-email-icon")
+        );
+        resetCodeGroup.getChildren().addAll(
+                fieldLabel("Reset Code"),
+                createInputRow("⌗", resetCodeField, "login-lock-icon")
+        );
+        resetNewPasswordGroup.getChildren().addAll(
+                fieldLabel("New Password"),
+                createInputRow(
+                        "▣",
+                        resetNewPasswordField,
+                        "login-lock-icon")
+        );
+        resetConfirmPasswordGroup.getChildren().addAll(
+                fieldLabel("Confirm Password"),
+                createInputRow(
+                        "▣",
+                        resetConfirmPasswordField,
+                        "login-lock-icon")
+        );
+
+        Label sendCodeHint = new Label(
+                "We'll email a reset code if the account is registered.");
+        sendCodeHint.getStyleClass().add("login-reset-hint");
+        sendResetCodeButton.getStyleClass().add("login-submit-button");
+        sendResetCodeButton.setMaxWidth(Double.MAX_VALUE);
+        sendResetCodeButton.setOnAction(event -> sendPasswordResetCode());
+        resetEmailStep.getStyleClass().add("login-reset-step");
+        resetEmailStep.getChildren().addAll(
+                sendCodeHint,
+                resetEmailGroup,
+                sendResetCodeButton);
+
+        Label resetCodeHint = new Label(
+                "Enter the 6-digit code and choose a new password.");
+        resetCodeHint.getStyleClass().add("login-reset-hint");
+        resetPasswordButton.getStyleClass().add("login-submit-button");
+        resetPasswordButton.setMaxWidth(Double.MAX_VALUE);
+        resetPasswordButton.setOnAction(event -> submitPasswordReset());
+        resetCodeStep.getStyleClass().add("login-reset-step");
+        resetCodeStep.getChildren().addAll(
+                resetCodeHint,
+                resetCodeGroup,
+                resetNewPasswordGroup,
+                resetConfirmPasswordGroup,
+                resetPasswordButton);
+
+        resetBackButton.getStyleClass().add("login-link-button");
+        resetBackButton.setOnAction(event -> returnToLogin());
+        passwordResetPanel.getStyleClass().add("login-reset-panel");
+        passwordResetPanel.getChildren().addAll(
+                resetEmailStep,
+                resetCodeStep,
+                resetBackButton);
 
         submitButton.getStyleClass().add("login-submit-button");
         submitButton.setMaxWidth(Double.MAX_VALUE);
@@ -330,7 +413,8 @@ public class LoginView {
                 forgotPasswordRow,
                 submitButton,
                 statusLabel,
-                modeRow
+                modeRow,
+                passwordResetPanel
         );
     }
 
@@ -465,8 +549,12 @@ public class LoginView {
     }
 
     private void focusEmailAddress() {
+        focusInput(emailField);
+    }
+
+    private void focusInput(TextField field) {
         Bounds emailBounds = loginCard.sceneToLocal(
-                emailField.localToScene(emailField.getBoundsInLocal()));
+                field.localToScene(field.getBoundsInLocal()));
         double viewportHeight = scrollPane.getViewportBounds().getHeight();
         double maximumScroll =
                 loginCard.getBoundsInLocal().getHeight() - viewportHeight;
@@ -479,48 +567,62 @@ public class LoginView {
                         Math.min(1, targetScroll / maximumScroll));
             }
         }
-        emailField.requestFocus();
+        field.requestFocus();
     }
 
     private void renderMode() {
-        boolean emailLogin = !registrationMode;
+        boolean passwordReset = passwordResetStep != PASSWORD_RESET_LOGIN;
+        boolean loginForm = !passwordReset;
+        boolean emailLogin = loginForm && !registrationMode;
 
-        headingLabel.setText(
-                registrationMode ? "Create Your Account" : "Welcome Back!"
-        );
-        subtitleLabel.setText(registrationMode
-                ? "Start planning your engineering learning journey"
-                : "Sign in to continue your learning journey");
+        if (passwordReset) {
+            headingLabel.setText("Reset your password");
+            subtitleLabel.setText(passwordResetStep == PASSWORD_RESET_EMAIL
+                    ? "We'll help you get back into your account."
+                    : "Enter your reset code and new password.");
+        } else {
+            headingLabel.setText(
+                    registrationMode ? "Create Your Account" : "Welcome Back!"
+            );
+            subtitleLabel.setText(registrationMode
+                    ? "Start planning your engineering learning journey"
+                    : "Sign in to continue your learning journey");
+        }
 
-        nameGroup.setVisible(registrationMode);
-        nameGroup.setManaged(registrationMode);
-        emailGroup.setVisible(true);
-        emailGroup.setManaged(true);
-        passwordGroup.setVisible(true);
-        passwordGroup.setManaged(true);
-        confirmPasswordGroup.setVisible(registrationMode);
-        confirmPasswordGroup.setManaged(registrationMode);
-        socialActions.setVisible(true);
-        socialActions.setManaged(true);
-        socialDivider.setVisible(true);
-        socialDivider.setManaged(true);
+        nameGroup.setVisible(loginForm && registrationMode);
+        nameGroup.setManaged(loginForm && registrationMode);
+        emailGroup.setVisible(loginForm);
+        emailGroup.setManaged(loginForm);
+        passwordGroup.setVisible(loginForm);
+        passwordGroup.setManaged(loginForm);
+        confirmPasswordGroup.setVisible(loginForm && registrationMode);
+        confirmPasswordGroup.setManaged(loginForm && registrationMode);
+        socialActions.setVisible(loginForm);
+        socialActions.setManaged(loginForm);
+        socialDivider.setVisible(loginForm);
+        socialDivider.setManaged(loginForm);
         forgotPasswordRow.setVisible(emailLogin);
         forgotPasswordRow.setManaged(emailLogin);
-        submitButton.setVisible(true);
-        submitButton.setManaged(true);
+        submitButton.setVisible(loginForm);
+        submitButton.setManaged(loginForm);
         submitButton.setText(registrationMode ? "Create Account" : "Login");
 
-        modeRow.setVisible(true);
-        modeRow.setManaged(true);
+        modeRow.setVisible(loginForm);
+        modeRow.setManaged(loginForm);
         Label modePrompt = (Label) modeRow.getUserData();
-        modePrompt.setText(
-                registrationMode
-                        ? "Already have an account?"
-                        : "New student?"
-        );
-        modeButton.setText(
-                registrationMode ? "Sign in" : "Create an account"
-        );
+        modePrompt.setText(registrationMode
+                ? "Already have an account?"
+                : "New student?");
+        modeButton.setText(registrationMode ? "Sign in" : "Create an account");
+
+        passwordResetPanel.setVisible(passwordReset);
+        passwordResetPanel.setManaged(passwordReset);
+        boolean enterEmail = passwordResetStep == PASSWORD_RESET_EMAIL;
+        boolean enterCode = passwordResetStep == PASSWORD_RESET_CODE;
+        resetEmailStep.setVisible(enterEmail);
+        resetEmailStep.setManaged(enterEmail);
+        resetCodeStep.setVisible(enterCode);
+        resetCodeStep.setManaged(enterCode);
         clearStatus();
     }
 
@@ -531,6 +633,166 @@ public class LoginView {
             scrollPane.layout();
             focusEmailAddress();
         });
+    }
+
+    private void beginPasswordReset() {
+        if (requestInProgress) {
+            return;
+        }
+        passwordResetStep = PASSWORD_RESET_EMAIL;
+        resetEmailField.setText(emailField.getText().trim());
+        resetCodeField.clear();
+        resetNewPasswordField.clear();
+        resetConfirmPasswordField.clear();
+        renderMode();
+        Platform.runLater(() -> {
+            loginCard.applyCss();
+            loginCard.layout();
+            scrollPane.layout();
+            focusInput(resetEmailField);
+        });
+    }
+
+    private void returnToLogin() {
+        if (requestInProgress) {
+            return;
+        }
+        passwordResetStep = PASSWORD_RESET_LOGIN;
+        registrationMode = false;
+        emailField.setText(resetEmailField.getText().trim());
+        passwordField.clear();
+        confirmPasswordField.clear();
+        resetCodeField.clear();
+        resetNewPasswordField.clear();
+        resetConfirmPasswordField.clear();
+        renderMode();
+        scrollPane.setVvalue(0);
+        focusEmailAddressAfterLayout();
+    }
+
+    private void sendPasswordResetCode() {
+        if (requestInProgress) {
+            return;
+        }
+        String email = resetEmailField.getText().trim();
+        String validationMessage = validateEmailAddress(email);
+        if (validationMessage != null) {
+            showStatus(validationMessage, "login-status-error");
+            return;
+        }
+
+        requestInProgress = true;
+        setActionsDisabled(true);
+        sendResetCodeButton.setText("Sending code...");
+        showStatus("Sending a reset code...", "login-status-loading");
+        authService.requestPasswordReset(email)
+                .whenComplete((message, error) -> Platform.runLater(() -> {
+                    requestInProgress = false;
+                    setActionsDisabled(false);
+                    sendResetCodeButton.setText("Send code");
+                    if (error != null) {
+                        showStatus(
+                                userMessage(error),
+                                "login-status-error");
+                        return;
+                    }
+                    passwordResetStep = PASSWORD_RESET_CODE;
+                    renderMode();
+                    showStatus(message, "login-status-info");
+                    Platform.runLater(() -> {
+                        loginCard.applyCss();
+                        loginCard.layout();
+                        scrollPane.layout();
+                        focusInput(resetCodeField);
+                    });
+                }));
+    }
+
+    private void submitPasswordReset() {
+        if (requestInProgress) {
+            return;
+        }
+        String code = resetCodeField.getText().trim();
+        String newPassword = resetNewPasswordField.getText();
+        String confirmPassword = resetConfirmPasswordField.getText();
+        String validationMessage = validatePasswordReset(
+                code,
+                newPassword,
+                confirmPassword);
+        if (validationMessage != null) {
+            showStatus(validationMessage, "login-status-error");
+            return;
+        }
+
+        requestInProgress = true;
+        setActionsDisabled(true);
+        resetPasswordButton.setText("Resetting password...");
+        showStatus("Updating your password...", "login-status-loading");
+        authService.resetPassword(
+                        resetEmailField.getText().trim(),
+                        code,
+                        newPassword)
+                .whenComplete((message, error) -> Platform.runLater(() -> {
+                    requestInProgress = false;
+                    setActionsDisabled(false);
+                    resetPasswordButton.setText("Reset password");
+                    if (error != null) {
+                        showStatus(
+                                userMessage(error),
+                                "login-status-error");
+                        return;
+                    }
+                    passwordResetStep = PASSWORD_RESET_LOGIN;
+                    registrationMode = false;
+                    emailField.setText(resetEmailField.getText().trim());
+                    passwordField.clear();
+                    confirmPasswordField.clear();
+                    resetCodeField.clear();
+                    resetNewPasswordField.clear();
+                    resetConfirmPasswordField.clear();
+                    renderMode();
+                    scrollPane.setVvalue(0);
+                    showStatus(message, "login-status-info");
+                    focusEmailAddressAfterLayout();
+                }));
+    }
+
+    private static String validateEmailAddress(String email) {
+        if (email == null || email.isBlank()) {
+            return "Enter your email address.";
+        }
+        if (!EMAIL_PATTERN.matcher(email.trim()).matches()) {
+            return "Enter a valid email address.";
+        }
+        return null;
+    }
+
+    private static String validatePasswordReset(
+            String code,
+            String newPassword,
+            String confirmPassword) {
+        if (code == null || code.isBlank()) {
+            return "Enter the 6-digit reset code.";
+        }
+        if (!code.matches("\\d{6}")) {
+            return "Enter a valid 6-digit reset code.";
+        }
+        if (newPassword == null || newPassword.isBlank()) {
+            return "Enter a new password.";
+        }
+        if (newPassword.length() < 8) {
+            return "New password must be at least 8 characters.";
+        }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            return "New password must not exceed 72 UTF-8 bytes.";
+        }
+        if (confirmPassword == null || confirmPassword.isBlank()) {
+            return "Confirm your new password.";
+        }
+        if (!newPassword.equals(confirmPassword)) {
+            return "The new passwords do not match.";
+        }
+        return null;
     }
 
     private void toggleMode() {
@@ -685,6 +947,9 @@ public class LoginView {
         googleButton.setDisable(disabled);
         githubButton.setDisable(disabled);
         forgotPasswordButton.setDisable(disabled);
+        sendResetCodeButton.setDisable(disabled);
+        resetPasswordButton.setDisable(disabled);
+        resetBackButton.setDisable(disabled);
         passwordVisibilityButton.setDisable(disabled);
     }
 

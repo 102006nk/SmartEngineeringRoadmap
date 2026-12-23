@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.service.DashboardApiService;
 import com.smartengineering.desktop.service.StudentProfileApiService;
 import com.smartengineering.desktop.service.StudentProfileApiService.ProfileRequest;
 import com.smartengineering.desktop.service.StudentProfileApiService.ReferenceOption;
@@ -16,6 +17,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -28,6 +32,8 @@ import java.util.concurrent.CompletableFuture;
 public class StudentProfileView {
 
     private final StudentProfileApiService apiService;
+    private final DashboardApiService dashboardApi;
+    private final AuthSession session;
     private final Runnable onProfileSaved;
     private final VBox root = new VBox(18);
     private final ComboBox<ReferenceOption> branches = new ComboBox<>();
@@ -37,6 +43,21 @@ public class StudentProfileView {
     private final TextField careerGoal = new TextField();
     private final TextField dailyStudyHours = new TextField();
     private final VBox subjectList = new VBox(8);
+    private final VBox editorSection = new VBox(14);
+    private final Label profileBranch = new Label("Not set");
+    private final Label profileSemester = new Label("Not set");
+    private final Label profileHeaderBranch = new Label("Branch not set");
+    private final Label personalBranchValue = new Label("Not set");
+    private final Label personalSemesterValue = new Label("Not set");
+    private final Label tasksDoneValue = new Label("—");
+    private final Label overallProgressValue = new Label("—");
+    private final Label coursesValue = new Label("—");
+    private final Label studyTasksValue = new Label("—");
+    private final Label learningProgressValue = new Label("—");
+    private final Label learningStatus = new Label("");
+    private final Label profileFeedback = new Label("Loading profile...");
+    private final Button editButton = new Button("✎  Edit");
+    private final Button overviewRetryButton = new Button("Retry");
     private final Label status = new Label("Loading profile and reference data...");
     private final Button saveButton = new Button("Save profile");
     private final Button retryButton = new Button("Retry");
@@ -44,19 +65,23 @@ public class StudentProfileView {
     private boolean loadingData;
     private boolean saving;
     private long subjectRequestVersion;
+    private boolean editorVisible;
+    private boolean hasSavedProfile;
 
     public StudentProfileView(AuthSession session, Runnable onProfileSaved) {
+        this.session = Objects.requireNonNull(session, "session");
         apiService = new StudentProfileApiService(
-                Objects.requireNonNull(session, "session")
+                this.session
         );
+        dashboardApi = new DashboardApiService(this.session);
         this.onProfileSaved = Objects.requireNonNull(
                 onProfileSaved,
                 "onProfileSaved"
         );
-        root.setPadding(new Insets(32));
-        root.getStyleClass().addAll("screen-root", "page-content");
+        root.getStyleClass().addAll("screen-root", "profile-page");
         buildView();
         loadData();
+        loadLearningStats();
     }
 
     public Parent getView() {
@@ -64,20 +89,199 @@ public class StudentProfileView {
     }
 
     private void buildView() {
-        Label heading = new Label("Student Profile");
-        heading.getStyleClass().add("page-title");
-        Label description = new Label(
-                "Choose your branch and semester, review available subjects, " +
-                        "and save the profile used for personalized roadmaps."
-        );
-        description.setWrapText(true);
-        description.getStyleClass().add("page-subtitle");
+        VBox pageContent = new VBox(18);
+        pageContent.setPadding(new Insets(22, 26, 28, 26));
+        pageContent.getStyleClass().add("profile-content");
+        pageContent.getChildren().addAll(createPageHeader(), createFeedbackRow());
 
+        VBox identityCard = createIdentityCard();
+        VBox personalCard = createPersonalInformationCard();
+        HBox profileOverview = new HBox(16, identityCard, personalCard);
+        profileOverview.getStyleClass().add("profile-overview");
+        HBox.setHgrow(identityCard, Priority.SOMETIMES);
+        HBox.setHgrow(personalCard, Priority.ALWAYS);
+
+        pageContent.getChildren().addAll(profileOverview, createLearningStats());
+        editorSection.setPadding(new Insets(20));
+        editorSection.getStyleClass().addAll("surface-card", "profile-editor");
+        editorSection.getChildren().add(createEditorForm());
+        editorSection.setVisible(false);
+        editorSection.setManaged(false);
+        pageContent.getChildren().add(editorSection);
+
+        ScrollPane scrollPane = new ScrollPane(pageContent);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.getStyleClass().add("profile-scroll");
+        VBox.setVgrow(scrollPane, Priority.ALWAYS);
+        root.getChildren().add(scrollPane);
+    }
+
+    private HBox createPageHeader() {
+        Label heading = new Label("My Profile");
+        heading.getStyleClass().add("page-title");
+        Label description = new Label("Manage your profile and academic details");
+        description.getStyleClass().add("page-subtitle");
+        VBox titleBlock = new VBox(4, heading, description);
+        HBox.setHgrow(titleBlock, Priority.ALWAYS);
+
+        StackPane avatar = createAvatar(36);
+        Label name = new Label(displayOr(session.name(), "Student"));
+        name.getStyleClass().add("profile-header-name");
+        profileHeaderBranch.getStyleClass().add("profile-header-detail");
+        VBox identity = new VBox(2, name, profileHeaderBranch);
+        HBox userBadge = new HBox(9, avatar, identity);
+        userBadge.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        userBadge.getStyleClass().add("profile-header-identity");
+
+        HBox header = new HBox(16, titleBlock, userBadge);
+        header.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        header.getStyleClass().add("profile-page-header");
+        return header;
+    }
+
+    private HBox createFeedbackRow() {
+        profileFeedback.getStyleClass().add("profile-feedback");
+        overviewRetryButton.getStyleClass().add("secondary-button");
+        overviewRetryButton.setVisible(false);
+        overviewRetryButton.setManaged(false);
+        overviewRetryButton.setOnAction(event -> loadData());
+        HBox row = new HBox(10, profileFeedback, overviewRetryButton);
+        row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        HBox.setHgrow(profileFeedback, Priority.ALWAYS);
+        return row;
+    }
+
+    private VBox createIdentityCard() {
+        VBox card = new VBox(8);
+        card.setAlignment(javafx.geometry.Pos.CENTER);
+        card.setPadding(new Insets(20));
+        card.setMinWidth(220);
+        card.getStyleClass().addAll("surface-card", "profile-identity-card");
+
+        StackPane avatar = createAvatar(92);
+        Label name = new Label(displayOr(session.name(), "Student"));
+        name.getStyleClass().add("profile-student-name");
+        Label branch = new Label("Branch: ");
+        branch.getStyleClass().add("profile-identity-detail");
+        HBox branchRow = new HBox(4, branch, profileBranch);
+        branchRow.setAlignment(javafx.geometry.Pos.CENTER);
+        profileBranch.getStyleClass().add("profile-identity-detail");
+        Label semester = new Label("Semester: ");
+        semester.getStyleClass().add("profile-identity-detail");
+        profileSemester.getStyleClass().add("profile-identity-detail");
+        HBox semesterRow = new HBox(4, semester, profileSemester);
+        semesterRow.setAlignment(javafx.geometry.Pos.CENTER);
+
+        HBox quickStats = new HBox(10,
+                createCompactStat("✓", "Tasks Done", tasksDoneValue, "mint"),
+                createCompactStat("▥", "Overall Progress", overallProgressValue, "blue")
+        );
+        quickStats.getStyleClass().add("profile-quick-stats");
+        card.getChildren().addAll(avatar, name, branchRow, semesterRow, quickStats);
+        return card;
+    }
+
+    private VBox createPersonalInformationCard() {
+        VBox card = new VBox(14);
+        card.setPadding(new Insets(20));
+        card.getStyleClass().addAll("surface-card", "profile-information-card");
+
+        Label title = new Label("Personal Information");
+        title.getStyleClass().add("card-title");
+        editButton.getStyleClass().add("profile-edit-button");
+        editButton.setOnAction(event -> toggleEditor());
+        HBox heading = new HBox(10, title, editButton);
+        heading.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        HBox.setHgrow(title, Priority.ALWAYS);
+
+        VBox information = new VBox(0);
+        information.getChildren().addAll(
+                createInformationRow("✉", "Email", displayOr(session.email(), "Unavailable")),
+                createInformationRow("⌖", "Branch", personalBranchValue),
+                createInformationRow("▦", "Semester", personalSemesterValue)
+        );
+        card.getChildren().addAll(heading, information);
+        return card;
+    }
+
+    private HBox createInformationRow(String icon, String label, String value) {
+        return createInformationRow(icon, label, new Label(value));
+    }
+
+    private HBox createInformationRow(String icon, String label, Label content) {
+        Label iconLabel = new Label(icon);
+        iconLabel.getStyleClass().add("profile-info-icon");
+        Label name = new Label(label);
+        name.getStyleClass().add("profile-info-label");
+        content.setWrapText(true);
+        content.getStyleClass().add("profile-info-value");
+        HBox row = new HBox(10, iconLabel, name, content);
+        row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        row.getStyleClass().add("profile-info-row");
+        HBox.setHgrow(content, Priority.ALWAYS);
+        return row;
+    }
+
+    private VBox createLearningStats() {
+        VBox section = new VBox(12);
+        Label title = new Label("Learning Stats");
+        title.getStyleClass().add("section-title");
+        HBox cards = new HBox(12,
+                createCompactStat("▣", "Courses", coursesValue, "blue"),
+                createCompactStat("✓", "Study Tasks", studyTasksValue, "mint"),
+                createCompactStat("▥", "Progress", learningProgressValue, "violet")
+        );
+        cards.getStyleClass().add("profile-learning-stats");
+        section.getChildren().addAll(title, cards, learningStatus);
+        learningStatus.getStyleClass().add("profile-stat-note");
+        return section;
+    }
+
+    private VBox createCompactStat(
+            String iconText,
+            String title,
+            Label value,
+            String accent) {
+        VBox card = new VBox(5);
+        card.setAlignment(javafx.geometry.Pos.CENTER);
+        card.setPadding(new Insets(12, 8, 12, 8));
+        card.getStyleClass().addAll("profile-stat-card", "profile-stat-" + accent);
+        Label icon = new Label(iconText);
+        icon.getStyleClass().add("profile-stat-icon");
+        value.getStyleClass().add("profile-stat-value");
+        Label label = new Label(title);
+        label.setWrapText(true);
+        label.getStyleClass().add("profile-stat-label");
+        card.getChildren().addAll(icon, value, label);
+        HBox.setHgrow(card, Priority.ALWAYS);
+        return card;
+    }
+
+    private StackPane createAvatar(double size) {
+        Label avatar = new Label("♟");
+        avatar.getStyleClass().add("profile-avatar-symbol");
+        StackPane frame = new StackPane(avatar);
+        frame.setMinSize(size, size);
+        frame.setPrefSize(size, size);
+        frame.setMaxSize(size, size);
+        frame.getStyleClass().add("profile-avatar");
+        return frame;
+    }
+
+    private void toggleEditor() {
+        editorVisible = !editorVisible;
+        editorSection.setVisible(editorVisible);
+        editorSection.setManaged(editorVisible);
+        editButton.setText(editorVisible ? "✕  Close" : "✎  Edit");
+    }
+
+    private VBox createEditorForm() {
+        Label editorTitle = new Label("Edit Academic Profile");
+        editorTitle.getStyleClass().add("card-title");
         GridPane form = new GridPane();
         form.setHgap(14);
         form.setVgap(12);
-        form.setPadding(new Insets(20));
-        form.getStyleClass().add("surface-card");
         branches.setMaxWidth(Double.MAX_VALUE);
         semesters.setMaxWidth(Double.MAX_VALUE);
         interests.setPromptText("Topics or areas you are interested in");
@@ -104,19 +308,18 @@ public class StudentProfileView {
         subjectList.getStyleClass().add("subject-list");
         status.getStyleClass().add("body-muted");
         saveButton.getStyleClass().add("primary-button");
+        saveButton.setText("Save profile");
         retryButton.getStyleClass().add("secondary-button");
-        root.getChildren().addAll(
-                heading,
-                description,
+        HBox actions = new HBox(10, saveButton, retryButton, loading, status);
+        actions.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        HBox.setHgrow(status, Priority.ALWAYS);
+        VBox editor = new VBox(12,
+                editorTitle,
                 form,
                 subjectsHeading,
                 subjectList,
-                status,
-                loading,
-                retryButton,
-                saveButton
+                actions
         );
-
         branches.setOnAction(event -> loadSubjects());
         semesters.setOnAction(event -> loadSubjects());
         saveButton.setOnAction(event -> saveProfile());
@@ -126,6 +329,7 @@ public class StudentProfileView {
         loading.setMaxSize(24, 24);
         loading.setVisible(false);
         loading.setManaged(false);
+        return editor;
     }
 
     private void loadData() {
@@ -134,6 +338,10 @@ public class StudentProfileView {
         }
         loadingData = true;
         setBusy(true);
+        profileFeedback.setText("Loading profile and academic details...");
+        profileFeedback.setVisible(true);
+        overviewRetryButton.setVisible(false);
+        overviewRetryButton.setManaged(false);
         retryButton.setVisible(false);
         retryButton.setManaged(false);
         setStatus("Loading profile and reference data...", false);
@@ -154,12 +362,16 @@ public class StudentProfileView {
             setBusy(false);
             if (error != null) {
                 showError("Could not load profile data. " + message(error));
+                profileFeedback.setText("Could not load profile data. " + message(error));
+                overviewRetryButton.setVisible(true);
+                overviewRetryButton.setManaged(true);
                 return;
             }
 
             List<ReferenceOption> branchOptions = branchRequest.join();
             List<ReferenceOption> semesterOptions = semesterRequest.join();
             StudentProfile profile = profileRequest.join();
+            hasSavedProfile = profile != null;
             branches.getItems().setAll(branchOptions);
             semesters.getItems().setAll(semesterOptions);
             if (profile != null) {
@@ -173,6 +385,10 @@ public class StudentProfileView {
                                 ? ""
                                 : profile.dailyStudyHours().toPlainString()
                 );
+                updateAcademicSummary(
+                        branches.getValue(),
+                        semesters.getValue()
+                );
             }
             if (branches.getValue() == null && !branchOptions.isEmpty()) {
                 branches.setValue(branchOptions.get(0));
@@ -184,6 +400,11 @@ public class StudentProfileView {
             setStatus(profile == null
                     ? "Complete your profile to generate a personalized roadmap."
                     : "Profile loaded.", false);
+            profileFeedback.setText("");
+            profileFeedback.setVisible(false);
+            profileFeedback.setManaged(false);
+            overviewRetryButton.setVisible(false);
+            overviewRetryButton.setManaged(false);
         }));
     }
 
@@ -212,14 +433,63 @@ public class StudentProfileView {
                         return;
                     }
                     if (subjects.isEmpty()) {
-                        subjectList.getChildren().setAll(
-                                new Label("No subjects are configured for this selection.")
-                        );
+                        subjectList.getChildren().setAll(new Label(
+                                "No subjects are configured for this selection."
+                        ));
+                        coursesValue.setText(hasSavedProfile ? "0" : "—");
                         return;
                     }
+                    coursesValue.setText(hasSavedProfile
+                            ? String.valueOf(subjects.size())
+                            : "—");
                     subjectList.getChildren().setAll(
                             subjects.stream().map(this::subjectLabel).toList()
                     );
+                }));
+    }
+
+    private void updateAcademicSummary(
+            ReferenceOption branch,
+            ReferenceOption semester) {
+        profileBranch.setText(branch == null ? "Not set" : branch.name());
+        profileSemester.setText(semester == null ? "Not set" : semester.name());
+        profileHeaderBranch.setText(
+                branch == null ? "Branch not set" : branch.name()
+        );
+        personalBranchValue.setText(profileBranch.getText());
+        personalSemesterValue.setText(profileSemester.getText());
+    }
+
+    private void loadLearningStats() {
+        learningStatus.setText("Loading study activity...");
+        dashboardApi.getDashboardSummary().whenComplete((summary, error) ->
+                Platform.runLater(() -> {
+                    if (error != null || summary == null) {
+                        tasksDoneValue.setText("—");
+                        studyTasksValue.setText("Unavailable");
+                        overallProgressValue.setText("—");
+                        learningProgressValue.setText("Unavailable");
+                        learningStatus.setText(
+                                error == null
+                                        ? "Study activity is unavailable."
+                                        : "Could not load study activity. " + message(error)
+                        );
+                        return;
+                    }
+
+                    int completedTasks = summary.path("completedTasks").asInt(0);
+                    int totalTasks = summary.path("totalTasks").asInt(0);
+                    String taskCount = completedTasks + " / " + totalTasks;
+                    String progress = String.format(
+                            java.util.Locale.ROOT,
+                            "%.0f%%",
+                            summary.path("overallProgress").asDouble(0)
+                    );
+                    tasksDoneValue.setText(String.valueOf(completedTasks));
+                    studyTasksValue.setText(taskCount);
+                    overallProgressValue.setText(progress);
+                    learningProgressValue.setText(progress);
+                    learningStatus.setText("");
                 }));
     }
 
@@ -278,6 +548,9 @@ public class StudentProfileView {
                         showError("Could not save your profile. " + message(error));
                         return;
                     }
+                    hasSavedProfile = true;
+                    updateAcademicSummary(branch, semester);
+                    loadSubjects();
                     setStatus("Profile saved.", false);
                     onProfileSaved.run();
                 })
@@ -330,5 +603,9 @@ public class StudentProfileView {
 
     private String textOrEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    private String displayOr(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 }

@@ -2,48 +2,62 @@ package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.LearningResource;
+import com.smartengineering.desktop.screens.LearningResourcesSupport.Category;
+import com.smartengineering.desktop.screens.LearningResourcesSupport.SortOrder;
+import com.smartengineering.desktop.screens.LearningResourcesSupport.SummaryCounts;
 import com.smartengineering.desktop.service.LearningResourceApiService;
 
 import java.awt.Desktop;
 import java.io.IOException;
 import java.net.URI;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 public class LearningResourcesView {
 
-    private static final String ALL_TYPES = "All types";
-    private static final List<String> RESOURCE_TYPES = List.of(
-            "VIDEO",
-            "PDF",
-            "BOOK",
-            "WEBSITE",
-            "COURSE",
-            "DOCUMENTATION"
-    );
+    private static final int FEATURED_RESOURCE_LIMIT = 3;
 
     private final LearningResourceApiService apiService;
     private final Runnable onProgressChanged;
     private final BorderPane root;
     private final VBox browseView;
-    private final VBox resourceCards;
+    private final VBox resourceRows;
+    private final FlowPane summaryCards;
     private final Label statusLabel;
+    private final Label emptyStateLabel;
     private final Button refreshButton;
-    private final ComboBox<String> typeFilter;
+    private Button viewAllButton;
+    private final TextField searchField;
+    private final Button clearSearchButton;
+    private final ComboBox<SortOrder> sortOrderSelector;
+    private final FlowPane categoryFilters;
+    private final Map<Category, Button> categoryButtons =
+            new EnumMap<>(Category.class);
+    private final Map<SummaryMetric, Label> summaryValues =
+            new EnumMap<>(SummaryMetric.class);
+    private final Set<Integer> bookmarkUpdates = new HashSet<>();
 
     private List<LearningResource> resources = List.of();
     private LearningResource selectedResource;
@@ -53,6 +67,10 @@ public class LearningResourcesView {
     private ComboBox<CompletionStatus> completionStatusFilter;
     private Label lastAccessedLabel;
     private Label detailsStatusLabel;
+    private Category selectedCategory = Category.ALL_RESOURCES;
+    private boolean loadingResources;
+    private boolean resourceLoadError;
+    private boolean showAllResources;
 
     public LearningResourcesView(AuthSession session) {
         this(session, () -> {
@@ -68,24 +86,47 @@ public class LearningResourcesView {
         root = new BorderPane();
         root.getStyleClass().add("screen-root");
 
-        browseView = new VBox(20);
-        browseView.setPadding(new Insets(27, 30, 36, 30));
-        browseView.getStyleClass().add("page-content");
+        browseView = new VBox(16);
+        browseView.setPadding(new Insets(24, 28, 30, 28));
+        browseView.getStyleClass().add("learning-resources-page");
 
-        resourceCards = new VBox(14);
+        resourceRows = new VBox(10);
+        resourceRows.getStyleClass().add("learning-resource-list");
+        summaryCards = new FlowPane();
+        summaryCards.setHgap(12);
+        summaryCards.setVgap(12);
+        summaryCards.getStyleClass().add("resource-summary-cards");
+
         statusLabel = new Label("Loading learning resources...");
         statusLabel.setWrapText(true);
         statusLabel.getStyleClass().add("body-muted");
+        emptyStateLabel = new Label();
+        emptyStateLabel.setWrapText(true);
+        emptyStateLabel.getStyleClass().add("resource-empty-state");
+        searchField = new TextField();
+        searchField.setPromptText("Search for resources...");
+        searchField.getStyleClass().add("resource-search-field");
+        searchField.textProperty().addListener(
+                (observable, previous, current) -> {
+                    if (!loadingResources && !resourceLoadError) {
+                        renderResources();
+                    }
+                }
+        );
+        clearSearchButton = new Button("✕");
+        clearSearchButton.getStyleClass().add("resource-search-clear");
+        clearSearchButton.setOnAction(event -> searchField.clear());
+        sortOrderSelector = new ComboBox<>();
+        sortOrderSelector.getItems().setAll(SortOrder.values());
+        sortOrderSelector.setValue(SortOrder.DEFAULT);
+        sortOrderSelector.getStyleClass().add("resource-sort-selector");
+        sortOrderSelector.setOnAction(event -> renderResources());
+        categoryFilters = new FlowPane();
+        categoryFilters.getStyleClass().add("resource-category-filters");
 
         refreshButton = new Button("Refresh");
-        refreshButton.getStyleClass().add("secondary-button");
+        refreshButton.getStyleClass().add("resource-refresh-button");
         refreshButton.setOnAction(event -> loadResources());
-
-        typeFilter = new ComboBox<>();
-        typeFilter.getItems().add(ALL_TYPES);
-        typeFilter.getItems().addAll(RESOURCE_TYPES);
-        typeFilter.setValue(ALL_TYPES);
-        typeFilter.setOnAction(event -> renderResources());
 
         buildBrowseView();
         root.setCenter(browseView);
@@ -99,128 +140,398 @@ public class LearningResourcesView {
     private void buildBrowseView() {
         Label heading = new Label("Learning Resources");
         heading.getStyleClass().add("page-title");
-
         Label description = new Label(
-                "Browse resources, review details, and track your learning."
+                "Explore the best learning resources to boost your skills."
         );
         description.setWrapText(true);
         description.getStyleClass().add("page-subtitle");
+        VBox pageTitle = new VBox(5, heading, description);
+        HBox pageHeader = new HBox(20, pageTitle, refreshButton);
+        pageHeader.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(pageTitle, Priority.ALWAYS);
 
-        HBox controls = new HBox(
-                12,
-                statusLabel,
-                typeFilter,
-                refreshButton
-        );
-        controls.setPadding(new Insets(12));
-        controls.getStyleClass().add("control-bar");
+        FlowPane banner = buildLearningBanner();
+        buildCategoryFilters();
+        HBox searchControls = new HBox(8, searchField, clearSearchButton);
+        searchControls.setAlignment(Pos.CENTER_LEFT);
+        searchControls.getStyleClass().add("resource-search-controls");
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+        HBox searchRow = new HBox(12, searchControls, sortOrderSelector);
+        searchRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(searchControls, Priority.ALWAYS);
+
+        buildSummaryCards();
+        Label recommendedHeading = new Label("Recommended for You");
+        recommendedHeading.getStyleClass().add("resource-section-title");
+        viewAllButton = new Button("View All  →");
+        viewAllButton.getStyleClass().add("resource-view-all-button");
+        viewAllButton.setVisible(false);
+        viewAllButton.setManaged(false);
+        viewAllButton.setOnAction(event -> {
+            showAllResources = !showAllResources;
+            renderResources();
+        });
+        HBox recommendationHeader = new HBox(12, recommendedHeading, viewAllButton);
+        recommendationHeader.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(recommendedHeading, Priority.ALWAYS);
+
+        HBox statusRow = new HBox(statusLabel);
+        statusRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 
-        ScrollPane resourceScrollPane = new ScrollPane(resourceCards);
+        StackPane results = new StackPane(resourceRows, emptyStateLabel);
+        results.setMaxWidth(Double.MAX_VALUE);
+        ScrollPane resourceScrollPane = new ScrollPane(results);
         resourceScrollPane.setFitToWidth(true);
         resourceScrollPane.setPannable(true);
         resourceScrollPane.getStyleClass().add("scroll-pane");
         VBox.setVgrow(resourceScrollPane, Priority.ALWAYS);
 
         browseView.getChildren().addAll(
-                heading,
-                description,
-                controls,
+                pageHeader,
+                banner,
+                categoryFilters,
+                searchRow,
+                summaryCards,
+                recommendationHeader,
+                statusRow,
                 resourceScrollPane
         );
     }
 
+    private FlowPane buildLearningBanner() {
+        Label cap = new Label("🎓");
+        cap.getStyleClass().add("resource-banner-cap");
+        Label books = new Label("📚");
+        books.getStyleClass().add("resource-banner-books");
+        VBox illustration = new VBox(-7, cap, books);
+        illustration.setAlignment(Pos.CENTER);
+        illustration.getStyleClass().add("resource-banner-illustration");
+
+        Label heading = new Label("Learn Today, Grow Tomorrow");
+        heading.getStyleClass().add("resource-banner-title");
+        Label subtitle = new Label(
+                "Access curated resources across all engineering branches."
+        );
+        subtitle.setWrapText(true);
+        subtitle.getStyleClass().add("resource-banner-subtitle");
+        VBox message = new VBox(8, heading, subtitle);
+        message.setMinWidth(250);
+        message.setPrefWidth(420);
+        message.getStyleClass().add("resource-banner-message");
+
+        Label rocket = new Label("🚀");
+        rocket.getStyleClass().add("resource-banner-rocket");
+        Label calloutText = new Label("Your learning journey starts here!");
+        calloutText.setWrapText(true);
+        calloutText.getStyleClass().add("resource-banner-callout-text");
+        HBox callout = new HBox(10, rocket, calloutText);
+        callout.setAlignment(Pos.CENTER_LEFT);
+        callout.setMinWidth(200);
+        callout.setMaxWidth(250);
+        callout.getStyleClass().add("resource-banner-callout");
+
+        FlowPane banner = new FlowPane(20, 12, illustration, message, callout);
+        banner.setAlignment(Pos.CENTER_LEFT);
+        banner.setMaxWidth(Double.MAX_VALUE);
+        banner.getStyleClass().add("resource-learning-banner");
+        return banner;
+    }
+
+    private void buildCategoryFilters() {
+        for (Category category : List.of(
+                Category.ALL_RESOURCES,
+                Category.VIDEO_LECTURES,
+                Category.ONLINE_COURSES,
+                Category.DOCUMENTATION,
+                Category.TUTORIALS,
+                Category.BOOKS_ARTICLES,
+                Category.PRACTICE_MATERIALS
+        )) {
+            Button chip = new Button(category.icon() + "   " + category.label());
+            chip.getStyleClass().add("resource-filter-chip");
+            chip.setOnAction(event -> {
+                selectedCategory = category;
+                updateCategorySelection();
+                renderResources();
+            });
+            categoryButtons.put(category, chip);
+            categoryFilters.getChildren().add(chip);
+        }
+        updateCategorySelection();
+    }
+
+    private void buildSummaryCards() {
+        addSummaryCard(SummaryMetric.VIDEOS, "Videos", "▶", "video");
+        addSummaryCard(SummaryMetric.COURSES, "Courses", "♟", "course");
+        addSummaryCard(SummaryMetric.DOCUMENTS, "Documents", "▤", "document");
+        addSummaryCard(SummaryMetric.BOOKS, "Books & Articles", "▣", "books");
+    }
+
+    private void addSummaryCard(
+            SummaryMetric metric,
+            String title,
+            String iconText,
+            String styleSuffix) {
+        Label icon = new Label(iconText);
+        icon.getStyleClass().addAll(
+                "resource-summary-icon",
+                "resource-summary-icon-" + styleSuffix
+        );
+        Label value = new Label("—");
+        value.getStyleClass().add("resource-summary-value");
+        summaryValues.put(metric, value);
+        Label label = new Label(title);
+        label.getStyleClass().add("resource-summary-label");
+        VBox text = new VBox(2, value, label);
+        HBox card = new HBox(12, icon, text);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setMinWidth(170);
+        card.setPrefWidth(220);
+        card.setMaxWidth(280);
+        card.getStyleClass().addAll(
+                "resource-summary-card",
+                "resource-summary-" + styleSuffix
+        );
+        summaryCards.getChildren().add(card);
+    }
+
+    private void updateSummaryCards() {
+        SummaryCounts counts = LearningResourcesSupport.countResources(resources);
+        summaryValues.get(SummaryMetric.VIDEOS).setText(
+                Integer.toString(counts.videos())
+        );
+        summaryValues.get(SummaryMetric.COURSES).setText(
+                Integer.toString(counts.courses())
+        );
+        summaryValues.get(SummaryMetric.DOCUMENTS).setText(
+                Integer.toString(counts.documents())
+        );
+        summaryValues.get(SummaryMetric.BOOKS).setText(
+                Integer.toString(counts.books())
+        );
+    }
+
+    private void updateCategorySelection() {
+        categoryButtons.forEach((category, button) -> {
+            button.getStyleClass().remove("resource-filter-chip-selected");
+            if (category == selectedCategory) {
+                button.getStyleClass().add("resource-filter-chip-selected");
+            }
+        });
+    }
+
     private void loadResources() {
+        loadingResources = true;
+        resourceLoadError = false;
         statusLabel.setText("Loading learning resources...");
         setStatusStyle(false);
-        resourceCards.getChildren().clear();
+        resourceRows.getChildren().clear();
+        showEmptyState("Loading resources...");
+        viewAllButton.setVisible(false);
+        viewAllButton.setManaged(false);
         refreshButton.setDisable(true);
-        typeFilter.setDisable(true);
+        searchField.setDisable(true);
+        clearSearchButton.setDisable(true);
+        sortOrderSelector.setDisable(true);
+        categoryButtons.values().forEach(button -> button.setDisable(true));
 
         apiService.getResources().whenComplete((loadedResources, error) ->
                 Platform.runLater(() -> {
+                    loadingResources = false;
                     refreshButton.setDisable(false);
-                    typeFilter.setDisable(false);
+                    searchField.setDisable(false);
+                    clearSearchButton.setDisable(false);
+                    sortOrderSelector.setDisable(false);
+                    categoryButtons.values().forEach(
+                            button -> button.setDisable(false)
+                    );
 
                     if (error != null) {
+                        resourceLoadError = true;
                         statusLabel.setText(
                                 "Could not load learning resources. Check " +
                                         "that the backend is running and try again."
                         );
                         setStatusStyle(true);
-                        error.printStackTrace();
+                        showEmptyState(
+                                "Resources could not be loaded. Use Refresh to try again."
+                        );
                         return;
                     }
 
-                    resources = loadedResources;
+                    resources = loadedResources == null
+                            ? List.of()
+                            : loadedResources.stream()
+                                    .filter(resource -> resource != null)
+                                    .toList();
+                    updateSummaryCards();
                     renderResources();
                 })
         );
     }
 
     private void renderResources() {
-        resourceCards.getChildren().clear();
+        resourceRows.getChildren().clear();
 
+        if (loadingResources) {
+            showEmptyState("Loading resources...");
+            return;
+        }
+        if (resourceLoadError) {
+            showEmptyState(
+                    "Resources could not be loaded. Use Refresh to try again."
+            );
+            return;
+        }
         if (resources.isEmpty()) {
             statusLabel.setText("No learning resources are currently available.");
             setStatusStyle(false);
+            showEmptyState("No learning resources are available yet.");
             return;
         }
 
-        String selectedType = typeFilter.getValue();
-        List<LearningResource> filteredResources = resources.stream()
-                .filter(resource -> ALL_TYPES.equals(selectedType)
-                        || resource.resourceType().equals(selectedType))
-                .toList();
+        List<LearningResource> filteredResources =
+                LearningResourcesSupport.filterResources(
+                        resources,
+                        selectedCategory,
+                        searchField.getText()
+                );
+        filteredResources = LearningResourcesSupport.sortResources(
+                filteredResources,
+                sortOrderSelector.getValue()
+        );
 
         if (filteredResources.isEmpty()) {
-            statusLabel.setText("No resources match the selected type.");
-        } else {
-            statusLabel.setText(
-                    "Showing " + filteredResources.size() + " of " +
-                            resources.size() + " resources."
+            statusLabel.setText("Showing 0 matching resources.");
+            viewAllButton.setVisible(false);
+            viewAllButton.setManaged(false);
+            showEmptyState(
+                    "No resources match your search and category. Try another term or choose All."
             );
+        } else {
+            int visibleCount = showAllResources
+                    ? filteredResources.size()
+                    : Math.min(FEATURED_RESOURCE_LIMIT, filteredResources.size());
+            statusLabel.setText("Showing " + visibleCount + " of "
+                    + filteredResources.size() + " matching resources.");
+            emptyStateLabel.setVisible(false);
+            emptyStateLabel.setManaged(false);
+            resourceRows.setVisible(true);
+            resourceRows.setManaged(true);
+            for (LearningResource resource : filteredResources.subList(
+                    0, visibleCount)) {
+                resourceRows.getChildren().add(createResourceRow(resource));
+            }
+            boolean canExpand = filteredResources.size()
+                    > FEATURED_RESOURCE_LIMIT;
+            viewAllButton.setText(showAllResources
+                    ? "Show Less"
+                    : "View All  →");
+            viewAllButton.setVisible(canExpand);
+            viewAllButton.setManaged(canExpand);
         }
         setStatusStyle(false);
-
-        for (LearningResource resource : filteredResources) {
-            resourceCards.getChildren().add(createResourceCard(resource));
-        }
     }
 
-    private VBox createResourceCard(LearningResource resource) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(20));
-        card.getStyleClass().add("surface-card");
+    private void showEmptyState(String message) {
+        emptyStateLabel.setText(message);
+        emptyStateLabel.setVisible(true);
+        emptyStateLabel.setManaged(true);
+        resourceRows.setVisible(false);
+        resourceRows.setManaged(false);
+    }
 
-        Label title = new Label(resource.resourceTitle());
+    private HBox createResourceRow(LearningResource resource) {
+        Label icon = new Label(resourceIcon(resource));
+        icon.getStyleClass().add("resource-row-icon");
+        StackPane thumbnail = new StackPane(icon);
+        thumbnail.getStyleClass().add("resource-row-thumbnail");
+
+        Label title = new Label(displayOr(
+                resource.resourceTitle(),
+                "Untitled resource"
+        ));
         title.setWrapText(true);
-        title.getStyleClass().add("card-title");
+        title.getStyleClass().add("resource-row-title");
+        Label description = createBodyLabel(displayOr(
+                resource.description(),
+                "No description is available."
+        ));
+        description.getStyleClass().add("resource-row-description");
+        FlowPane metadata = new FlowPane(8, 6);
+        metadata.getStyleClass().add("resource-row-metadata");
+        if (hasText(resource.resourceType())) {
+            metadata.getChildren().add(createResourceTag(
+                    LearningResourcesSupport.displayStatus(resource.resourceType())
+            ));
+        }
+        if (hasText(resource.difficulty())) {
+            metadata.getChildren().add(createResourceTag(
+                    LearningResourcesSupport.displayStatus(resource.difficulty())
+            ));
+        }
+        if (hasText(resource.completionStatus())) {
+            Label completion = createResourceTag(
+                    LearningResourcesSupport.displayStatus(
+                            resource.completionStatus()
+                    )
+            );
+            completion.getStyleClass().add("resource-completion-status");
+            metadata.getChildren().add(completion);
+        }
+        if (hasText(resource.subjectName())) {
+            metadata.getChildren().add(createResourceTag(
+                    "Subject: " + displayOr(resource.subjectName(), "")
+            ));
+        }
+        VBox details = new VBox(6, title, description, metadata);
+        details.setMinWidth(0);
+        HBox.setHgrow(details, Priority.ALWAYS);
 
-        Label typeAndDifficulty = createMetadataLabel(
-                "Type: " + displayOr(resource.resourceType(), "Not available") +
-                        "    Difficulty: " +
-                        displayOr(resource.difficulty(), "Not available")
-        );
-        Label subject = createMetadataLabel(subjectSummary(resource));
-        Label progress = createMetadataLabel(
-                (resource.isBookmarked() ? "Bookmarked" : "Not bookmarked") +
-                        "    Completion: " +
-                        displayOr(resource.completionStatus(), "Not available")
-        );
-
-        Button detailsButton = new Button("View Details");
-        detailsButton.getStyleClass().add("secondary-button");
+        Button detailsButton = new Button("View");
+        detailsButton.getStyleClass().add("resource-row-open-button");
         detailsButton.setOnAction(event -> showDetails(resource));
-
-        card.getChildren().addAll(
-                title,
-                typeAndDifficulty,
-                subject,
-                progress,
-                detailsButton
+        detailsButton.setAccessibleText(
+                "View details for " + displayOr(resource.resourceTitle(), "resource")
         );
-        return card;
+        Button bookmark = new Button(
+                resource.isBookmarked() ? "★" : "☆"
+        );
+        bookmark.getStyleClass().add("resource-row-bookmark-button");
+        bookmark.setAccessibleText(resource.isBookmarked()
+                ? "Remove bookmark"
+                : "Bookmark");
+        bookmark.setOnAction(event -> toggleBookmark(resource, bookmark));
+        HBox actions = new HBox(8, detailsButton, bookmark);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        HBox row = new HBox(14, thumbnail, details, actions);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setMaxWidth(Double.MAX_VALUE);
+        row.getStyleClass().add("resource-row");
+        if (Boolean.TRUE.equals(resource.isVerified())) {
+            metadata.getChildren().add(createResourceTag("Verified"));
+        }
+        return row;
+    }
+
+    private Label createResourceTag(String text) {
+        Label label = new Label(text);
+        label.setWrapText(true);
+        label.getStyleClass().add("learning-resource-tag");
+        return label;
+    }
+
+    private String resourceIcon(LearningResource resource) {
+        return switch (LearningResourcesSupport.categoryOf(resource)) {
+            case ONLINE_COURSES -> "♟";
+            case DOCUMENTATION -> "▤";
+            case VIDEO_LECTURES -> "▶";
+            case TUTORIALS -> "</>";
+            case BOOKS_ARTICLES -> "▣";
+            case PRACTICE_MATERIALS -> "✎";
+            case ALL_RESOURCES -> "↗";
+        };
     }
 
     private void showDetails(LearningResource resource) {
@@ -361,9 +672,19 @@ public class LearningResourcesView {
             setProgressControlsDisabled(false);
 
             if (error != null) {
-                detailsStatusLabel.setText(failureMessage);
+                detailsStatusLabel.setText(
+                        failureMessage + " " + errorMessage(error)
+                );
                 setDetailStatusStyle(true);
                 error.printStackTrace();
+                return;
+            }
+            if (progress == null) {
+                detailsStatusLabel.setText(
+                        failureMessage +
+                                " The server returned no progress data."
+                );
+                setDetailStatusStyle(true);
                 return;
             }
 
@@ -372,13 +693,7 @@ public class LearningResourcesView {
                     progress.completionStatus(),
                     progress.lastAccessed()
             );
-            selectedResource = updatedResource;
-            resources = resources.stream()
-                    .map(resource -> resource.resourceId()
-                            == updatedResource.resourceId()
-                            ? updatedResource
-                            : resource)
-                    .toList();
+            replaceResource(updatedResource);
 
             bookmarkButton.setText(
                     updatedResource.isBookmarked()
@@ -397,6 +712,55 @@ public class LearningResourcesView {
             renderResources();
             onProgressChanged.run();
         }));
+    }
+
+    private void toggleBookmark(
+            LearningResource resource,
+            Button bookmarkButton) {
+        int resourceId = resource.resourceId();
+        if (!bookmarkUpdates.add(resourceId)) {
+            return;
+        }
+        bookmarkButton.setDisable(true);
+        CompletionStatus completionStatus =
+                CompletionStatus.fromValue(resource.completionStatus());
+        apiService.updateProgress(
+                resourceId,
+                !resource.isBookmarked(),
+                completionStatus.name()
+        ).whenComplete((progress, error) -> Platform.runLater(() -> {
+            bookmarkUpdates.remove(resourceId);
+            if (error != null || progress == null) {
+                bookmarkButton.setDisable(false);
+                statusLabel.setText(error == null
+                        ? "Bookmark update failed. The server returned no progress data."
+                        : "Bookmark update failed. " + errorMessage(error));
+                setStatusStyle(true);
+                return;
+            }
+
+            LearningResource updatedResource = resource.withProgress(
+                    progress.isBookmarked(),
+                    progress.completionStatus(),
+                    progress.lastAccessed()
+            );
+            replaceResource(updatedResource);
+            renderResources();
+            onProgressChanged.run();
+        }));
+    }
+
+    private void replaceResource(LearningResource updatedResource) {
+        resources = resources.stream()
+                .map(resource -> resource.resourceId()
+                        == updatedResource.resourceId()
+                        ? updatedResource
+                        : resource)
+                .toList();
+        if (selectedResource != null
+                && selectedResource.resourceId() == updatedResource.resourceId()) {
+            selectedResource = updatedResource;
+        }
     }
 
     private void openResourceInBrowser() {
@@ -596,5 +960,12 @@ public class LearningResourcesView {
         public String toString() {
             return label;
         }
+    }
+
+    private enum SummaryMetric {
+        VIDEOS,
+        COURSES,
+        DOCUMENTS,
+        BOOKS
     }
 }

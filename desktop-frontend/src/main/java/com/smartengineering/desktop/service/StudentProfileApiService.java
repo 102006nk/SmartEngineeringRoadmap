@@ -18,19 +18,44 @@ import java.util.concurrent.CompletionException;
 
 public class StudentProfileApiService {
 
-    private static final String BASE_URL = "http://localhost:8080/api";
+    private static final URI BASE_URI = URI.create("http://localhost:8080/api");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
     private final AuthSession session;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private final URI baseUri;
+    private final Duration requestTimeout;
 
     public StudentProfileApiService(AuthSession session) {
+        this(
+                session,
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .build(),
+                BASE_URI,
+                REQUEST_TIMEOUT
+        );
+    }
+
+    StudentProfileApiService(
+            AuthSession session,
+            HttpClient httpClient,
+            URI baseUri,
+            Duration requestTimeout) {
         this.session = Objects.requireNonNull(session, "session");
-        httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
+        this.baseUri = Objects.requireNonNull(baseUri, "baseUri");
+        this.requestTimeout = Objects.requireNonNull(
+                requestTimeout,
+                "requestTimeout"
+        );
         objectMapper = new ObjectMapper().findAndRegisterModules();
+    }
+
+    public CompletableFuture<List<StudentSkill>> getStudentSkills() {
+        return getList("/student-skills", new TypeReference<>() {
+        });
     }
 
     public CompletableFuture<StudentProfile> getProfile() {
@@ -145,8 +170,8 @@ public class StudentProfileApiService {
 
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + path))
-                .timeout(REQUEST_TIMEOUT)
+                .uri(URI.create(baseUri + path))
+                .timeout(requestTimeout)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .header(
@@ -204,6 +229,14 @@ public class StudentProfileApiService {
             String existingSkills,
             String careerGoal,
             BigDecimal dailyStudyHours) {
+    }
+
+    public record StudentSkill(
+            int skillId,
+            String skillName,
+            String skillCategory,
+            String proficiency,
+            String learningStatus) {
     }
 
     public record ProfileRequest(

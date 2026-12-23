@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -89,6 +90,9 @@ class AuthenticationApiServiceTest {
                 respond(exchange, 200, """
                         {"connected":true,"email":"mail@example.test"}
                         """);
+            } else if ("/api/auth/forgot-password".equals(path)
+                    || "/api/auth/reset-password".equals(path)) {
+                respond(exchange, 200, responseBody.get());
             } else {
                 respond(exchange, 200, authenticationResponseBody.get());
             }
@@ -134,6 +138,36 @@ class AuthenticationApiServiceTest {
         assertEquals("/api/auth/register", requestPath.get());
         assertTrue(requestBody.get().contains("\"name\":\"Ada Student\""));
         assertEquals(41, registered.userId());
+    }
+
+    @Test
+    void passwordResetRequestsUseThePublicAuthEndpoints() {
+        responseBody.set("""
+                {"message":"If that email is registered, a reset code was sent"}
+                """);
+        assertEquals(
+                "If that email is registered, a reset code was sent",
+                service.requestPasswordReset("ada@example.invalid").join());
+        assertEquals("/api/auth/forgot-password", requestPath.get());
+        assertEquals("POST", requestMethod.get());
+        assertTrue(requestBody.get().contains("\"email\":\"ada@example.invalid\""));
+        assertNull(authorization.get());
+
+        responseBody.set("""
+                {"message":"Password updated. Please log in."}
+                """);
+        assertEquals(
+                "Password updated. Please log in.",
+                service.resetPassword(
+                        "ada@example.invalid",
+                        "123456",
+                        "Changed!Password2026").join());
+        assertEquals("/api/auth/reset-password", requestPath.get());
+        assertEquals("POST", requestMethod.get());
+        assertTrue(requestBody.get().contains("\"code\":\"123456\""));
+        assertTrue(requestBody.get().contains(
+                "\"newPassword\":\"Changed!Password2026\""));
+        assertNull(authorization.get());
     }
 
     @Test
@@ -226,6 +260,25 @@ class AuthenticationApiServiceTest {
                 instanceof AuthenticationApiService.BackendUnavailableException);
         assertEquals(
                 "Google OAuth client ID is missing or malformed.",
+                exception.getCause().getMessage());
+    }
+
+    @Test
+    void preservesThePasswordResetMailConfigurationError() {
+        responseStatus.set(503);
+        responseBody.set("""
+                {"detail":"Email service is not configured"}
+                """);
+
+        var exception = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> service.requestPasswordReset("ada@example.invalid")
+                        .join());
+
+        assertTrue(exception.getCause()
+                instanceof AuthenticationApiService.BackendUnavailableException);
+        assertEquals(
+                "Email service is not configured",
                 exception.getCause().getMessage());
     }
 

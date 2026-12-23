@@ -93,6 +93,21 @@ public class AuthenticationApiService {
         );
     }
 
+    public CompletableFuture<String> requestPasswordReset(String email) {
+        return passwordResetRequest(
+                "/forgot-password",
+                new ForgotPasswordRequest(email));
+    }
+
+    public CompletableFuture<String> resetPassword(
+            String email,
+            String code,
+            String newPassword) {
+        return passwordResetRequest(
+                "/reset-password",
+                new ResetPasswordRequest(email, code, newPassword));
+    }
+
     public CompletableFuture<AuthSession> googleLogin(
             String code,
             String redirectUri,
@@ -427,6 +442,47 @@ public class AuthenticationApiService {
                 });
     }
 
+    private CompletableFuture<String> passwordResetRequest(
+            String path,
+            Object requestBody) {
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(requestBody);
+        } catch (IOException exception) {
+            return CompletableFuture.failedFuture(exception);
+        }
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(endpoint(path))
+                .timeout(requestTimeout)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        return httpClient.sendAsync(
+                        request,
+                        HttpResponse.BodyHandlers.ofString())
+                .thenApply(response -> {
+                    if (response.statusCode() != 200) {
+                        throw new CompletionException(errorFor(response));
+                    }
+                    try {
+                        String message = objectMapper.readTree(response.body())
+                                .path("message")
+                                .asText();
+                        if (message.isBlank()) {
+                            throw new IOException(
+                                    "The password reset response was invalid.");
+                        }
+                        return message;
+                    } catch (IOException | RuntimeException exception) {
+                        throw new CompletionException(new IOException(
+                                "The password reset response was invalid.",
+                                exception));
+                    }
+                });
+    }
+
     private URI endpoint(String path) {
         return URI.create(baseUri.toString() + path);
     }
@@ -489,7 +545,8 @@ public class AuthenticationApiService {
         if (detail != null
                 && (detail.startsWith("Google OAuth ")
                 || detail.startsWith("GitHub OAuth ")
-                || detail.startsWith("Google Gmail authorization "))) {
+                || detail.startsWith("Google Gmail authorization ")
+                || "Email service is not configured".equals(detail))) {
             return detail;
         }
         return "Pathfinder's authentication service is unavailable. "
@@ -503,6 +560,15 @@ public class AuthenticationApiService {
             String name,
             String email,
             String password) {
+    }
+
+    private record ForgotPasswordRequest(String email) {
+    }
+
+    private record ResetPasswordRequest(
+            String email,
+            String code,
+            String newPassword) {
     }
 
     private record GoogleLoginRequest(

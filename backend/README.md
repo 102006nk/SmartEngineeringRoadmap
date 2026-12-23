@@ -188,6 +188,53 @@ Google accounts are created as students, and an existing account is linked only
 when the verified Google email is authoritative. Admin resource mapping routes
 require the `ADMIN` role; Google sign-in cannot authenticate an admin account.
 
+### Provision a local ADMIN test account
+
+The public registration flow always creates a `STUDENT`. To create a separate
+ADMIN test account, use the one-shot local command below. It is not an HTTP
+endpoint and refuses to run unless the `local-admin-provisioning` profile, an
+explicit opt-in, non-web mode, and the exact local MySQL target
+`localhost:3306/smart_engineering_roadmap` are all active. It also asks for a
+confirmation phrase before accepting account details. SQL initialization is
+disabled and the command does not apply schema migrations. Do not run it against
+a production or shared database.
+
+In PowerShell, from the repository root:
+
+```powershell
+$previousOptIn = $env:ROADMAP_ALLOW_LOCAL_ADMIN_PROVISIONING
+$env:ROADMAP_ALLOW_LOCAL_ADMIN_PROVISIONING = "true"
+try {
+    mvn -f backend\pom.xml spring-boot:run `
+        "-Dspring-boot.run.main-class=com.smartengineering.backend.auth.AdminAccountProvisioningCommand" `
+        "-Dspring-boot.run.profiles=local-admin-provisioning" `
+        "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --spring.sql.init.mode=never"
+}
+finally {
+    if ($null -eq $previousOptIn) {
+        Remove-Item Env:\ROADMAP_ALLOW_LOCAL_ADMIN_PROVISIONING
+    }
+    else {
+        $env:ROADMAP_ALLOW_LOCAL_ADMIN_PROVISIONING = $previousOptIn
+    }
+}
+```
+
+The command reads the password twice using a non-echoing console prompt. In a
+normal interactive PowerShell terminal, typed password characters are
+intentionally invisible: type the password and press Enter at each prompt.
+The command hashes it with the application's BCrypt password encoder and
+inserts a new ADMIN row only. It refuses an existing email and never promotes
+or updates an existing account. If secure console input is unavailable, the
+command aborts rather than falling back to visible input. Failure output
+includes only a safe failure category; it does not print an account
+identifier, password, password hash, session token, or exception details.
+
+After provisioning, sign in through the desktop application's existing email
+and password login screen using the new account. The returned `ADMIN` role
+routes to the Admin Dashboard; backend authorization remains unchanged. The
+provisioning command itself is not run by the normal backend application.
+
 ## Workflow API
 
 All paths below are under `/api` and require a bearer token unless noted.

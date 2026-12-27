@@ -172,6 +172,7 @@ public class AdminModuleApiService {
                 default -> message.getMessage() == null
                         || message.getMessage().isBlank()
                         ? switch (message.status) {
+                            case 400 -> "The server rejected the admin request. Check the values and try again.";
                             case 404 -> "The requested admin record was not found.";
                             case 409 -> "The operation conflicts with related data.";
                             default -> "The server could not complete the admin request.";

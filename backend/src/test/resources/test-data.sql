@@ -30,6 +30,11 @@ VALUES (3, 'Python', 'Programming', 'Python programming.'),
        (23, 'MATLAB', 'Engineering Software', 'Numerical computing.'),
        (24, 'PCB Design', 'Electronics', 'Printed circuit board design.'),
        (30, 'Problem Solving', 'Professional', 'Structured problem solving.');
+INSERT INTO career_skills (career_id, skill_id) VALUES
+    (1, 10), (1, 1), (1, 3), (1, 2), (1, 15), (1, 30),
+    (2, 10), (2, 1), (2, 3), (2, 2), (2, 15), (2, 30),
+    (3, 22), (3, 4), (3, 24), (3, 23),
+    (4, 13), (4, 17), (4, 3), (4, 15), (4, 30);
 
 INSERT INTO users (user_id, name, email, password_hash, role)
 VALUES (42, 'Test Student', 'student42@example.test', '$2a$12$test-hash', 'STUDENT');

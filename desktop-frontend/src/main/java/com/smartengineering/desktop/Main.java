@@ -1,8 +1,8 @@
 package com.smartengineering.desktop;
 
 import com.smartengineering.desktop.model.AuthSession;
-import com.smartengineering.desktop.screens.AdminDashboardView;
 import com.smartengineering.desktop.screens.LoginView;
+import com.smartengineering.desktop.screens.ModernAdminDashboardView;
 import com.smartengineering.desktop.screens.SettingsSupport;
 import com.smartengineering.desktop.service.AuthenticationApiService;
 import com.smartengineering.desktop.service.AuthSessionStore;
@@ -151,7 +151,7 @@ public class Main extends Application {
 
         activeSession = session;
         Parent dashboardView = destination == DashboardDestination.ADMIN
-                ? new AdminDashboardView(session, () -> logout(session))
+                ? new ModernAdminDashboardView(session, () -> logout(session))
                         .getView()
                 : new DashboardView(session, () -> logout(session))
                         .getView();

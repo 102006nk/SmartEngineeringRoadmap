@@ -46,10 +46,19 @@ class StudyScheduleDashboardIntegrationTests
                 createBody
         );
         assertEquals(201, created.statusCode());
-        long scheduleId = readJson(created.body())
-                .path("scheduleId")
-                .asLong();
+        JsonNode createdSchedule = readJson(created.body());
+        long scheduleId = createdSchedule.path("scheduleId").asLong();
         assertTrue(scheduleId > 0);
+        assertEquals(owner.userId(), createdSchedule.path("userId").asLong());
+        assertEquals(scheduleTitle, createdSchedule.path("title").asText());
+        assertEquals(
+                "Integration schedule",
+                createdSchedule.path("description").asText()
+        );
+        assertEquals(date, createdSchedule.path("studyDate").asText());
+        assertEquals("22:00:00", createdSchedule.path("startTime").asText());
+        assertEquals("23:00:00", createdSchedule.path("endTime").asText());
+        assertEquals("PENDING", createdSchedule.path("status").asText());
 
         HttpResponse<String> storedSchedule = send(
                 owner.token(),
@@ -72,6 +81,10 @@ class StudyScheduleDashboardIntegrationTests
                 scheduleBody(updatedTitle, date, "19:00:00", "20:00:00")
         );
         assertEquals(200, updated.statusCode());
+        JsonNode updatedSchedule = readJson(updated.body());
+        assertEquals(updatedTitle, updatedSchedule.path("title").asText());
+        assertEquals("19:00:00", updatedSchedule.path("startTime").asText());
+        assertEquals("20:00:00", updatedSchedule.path("endTime").asText());
         HttpResponse<String> completed = send(
                 owner.token(),
                 "PATCH",

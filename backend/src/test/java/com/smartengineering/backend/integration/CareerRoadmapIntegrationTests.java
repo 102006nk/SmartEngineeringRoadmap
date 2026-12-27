@@ -16,6 +16,103 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CareerRoadmapIntegrationTests extends ApiIntegrationTestSupport {
 
     @Test
+    void mappedCareerSkillsDriveRoadmapGenerationAndUnmappedCareersExplainWhy()
+            throws Exception {
+        Account student = login(registerAccount());
+        Account adminRegistration = registerAccount();
+        jdbcTemplate.update(
+                "UPDATE users SET role = 'ADMIN' WHERE user_id = ?",
+                adminRegistration.userId()
+        );
+        Account admin = login(adminRegistration);
+        String suffix = UUID.randomUUID().toString();
+
+        HttpResponse<String> careerResponse = send(
+                admin.token(),
+                "POST",
+                "/api/admin/content/careers",
+                """
+                {"name":"Roadmap Career %s","description":"Roadmap test career."}
+                """.formatted(suffix)
+        );
+        assertEquals(200, careerResponse.statusCode());
+        int mappedCareerId = readJson(careerResponse.body()).asInt();
+        trackCareer(mappedCareerId);
+
+        HttpResponse<String> skillResponse = send(
+                admin.token(),
+                "POST",
+                "/api/admin/skills",
+                """
+                {"name":"Roadmap Skill %s","category":"Integration",
+                 "description":"Mapped skill for roadmap generation."}
+                """.formatted(suffix)
+        );
+        assertEquals(200, skillResponse.statusCode());
+        int skillId = readJson(skillResponse.body()).asInt();
+        trackSkill(skillId);
+        assertEquals(
+                200,
+                send(
+                        admin.token(),
+                        "PUT",
+                        "/api/admin/content/careers/" + mappedCareerId
+                                + "/skills",
+                        "{\"skillIds\":[" + skillId + "]}"
+                ).statusCode()
+        );
+
+        assertEquals(
+                200,
+                send(
+                        student.token(),
+                        "PUT",
+                        "/api/profile",
+                        """
+                        {"branchId":1,"semesterId":5,"interests":"engineering",
+                         "existingSkills":"","careerGoal":"Roadmap test",
+                         "dailyStudyHours":2.00}
+                        """
+                ).statusCode()
+        );
+        HttpResponse<String> generated = send(
+                student.token(),
+                "POST",
+                "/api/roadmaps",
+                "{\"careerId\":" + mappedCareerId + "}"
+        );
+        assertEquals(201, generated.statusCode());
+        long roadmapId = readJson(generated.body()).path("roadmapId").asLong();
+        HttpResponse<String> items = send(
+                student.token(),
+                "GET",
+                "/api/roadmaps/" + roadmapId + "/items",
+                null
+        );
+        assertEquals(200, items.statusCode());
+        assertEquals(1, readJson(items.body()).size());
+        assertEquals(
+                skillId,
+                readJson(items.body()).get(0).path("skillId").asInt()
+        );
+
+        long unmappedCareerId = createCareer(
+                "Unmapped Career " + suffix,
+                "No skill associations."
+        );
+        trackCareer(unmappedCareerId);
+        HttpResponse<String> missingMapping = send(
+                student.token(),
+                "POST",
+                "/api/roadmaps",
+                "{\"careerId\":" + unmappedCareerId + "}"
+        );
+        assertEquals(409, missingMapping.statusCode());
+        assertTrue(readJson(missingMapping.body()).path("message").asText()
+                .contains("Ask an administrator to map skills"));
+    }
+
+    @Test
     void careerCatalogueAndRoadmapsRespectAccountOwnership() throws Exception {
         Account owner = registerAccount();
         Account other = registerAccount();

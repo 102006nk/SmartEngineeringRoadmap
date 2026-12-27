@@ -78,6 +78,26 @@ public final class AdminModuleModels {
             @jakarta.validation.constraints.Size(max = 2000) String description
     ) {}
 
+    public record CareerSkillItem(
+            int careerId,
+            int skillId,
+            String name,
+            String category,
+            String description,
+            String importance,
+            String recommendedLevel
+    ) {}
+
+    public record CareerSkillAssignmentRequest(
+            @jakarta.validation.constraints.Positive int skillId
+    ) {}
+
+    public record CareerSkillsRequest(
+            @jakarta.validation.constraints.NotNull
+            List<@jakarta.validation.constraints.NotNull
+                    @jakarta.validation.constraints.Positive Integer> skillIds
+    ) {}
+
     public record SkillItem(int skillId, String name, String category, String description) {}
     public record SkillRequest(
             @jakarta.validation.constraints.NotBlank
@@ -201,6 +221,20 @@ public final class AdminModuleModels {
             long totalCareers,
             long totalResources,
             long totalSkills
+    ) {}
+
+    public record StudentProgress(
+            long userId,
+            String name,
+            String email,
+            String branchName,
+            Integer semesterNumber,
+            String careerGoal,
+            long totalTasks,
+            long completedTasks,
+            long trackedResources,
+            long completedResources,
+            LocalDateTime lastResourceAccessed
     ) {}
 
     public record ActivityEvent(

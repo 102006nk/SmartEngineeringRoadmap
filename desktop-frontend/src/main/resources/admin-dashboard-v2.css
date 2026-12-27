@@ -1,0 +1,374 @@
+.admin-v2-root {
+    -fx-background-color: #f2f5fa;
+    -fx-font-family: "Segoe UI", "Arial", sans-serif;
+}
+
+.admin-v2-sidebar {
+    -fx-background-color: #102a56;
+    -fx-border-color: #203c68;
+    -fx-border-width: 0 1 0 0;
+}
+
+.admin-v2-brand {
+    -fx-padding: 5 9 14 9;
+}
+
+.admin-v2-brand-name {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-brand-caption {
+    -fx-text-fill: #aec5e7;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-navigation-scroll,
+.admin-v2-navigation-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.admin-v2-navigation {
+    -fx-padding: 2 0 2 0;
+}
+
+.admin-v2-nav-button,
+.admin-v2-signout-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8px;
+    -fx-text-fill: #d4e1f5;
+    -fx-font-size: 13px;
+    -fx-padding: 11 12 11 13;
+    -fx-cursor: hand;
+}
+
+.admin-v2-nav-button:hover,
+.admin-v2-signout-button:hover {
+    -fx-background-color: #1b3b6d;
+    -fx-text-fill: #ffffff;
+}
+
+.admin-v2-nav-button-active {
+    -fx-background-color: #2f66b2;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-profile {
+    -fx-padding: 14 10 2 10;
+    -fx-border-color: #345078 transparent transparent transparent;
+}
+
+.admin-v2-profile-name {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-profile-role {
+    -fx-text-fill: #aec5e7;
+    -fx-font-size: 11px;
+}
+
+.admin-v2-workspace,
+.admin-v2-page-host {
+    -fx-background-color: #f2f5fa;
+}
+
+.admin-v2-header {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #e0e7f0 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.admin-v2-breadcrumb {
+    -fx-text-fill: #63748d;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-page-title {
+    -fx-text-fill: #172b4d;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-account-label {
+    -fx-text-fill: #596a81;
+    -fx-font-size: 12px;
+}
+
+.admin-v2-primary-button {
+    -fx-background-color: #2463b6;
+    -fx-background-radius: 7px;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-padding: 9 15 9 15;
+    -fx-cursor: hand;
+}
+
+.admin-v2-primary-button:hover {
+    -fx-background-color: #194f99;
+}
+
+.admin-v2-secondary-button {
+    -fx-background-color: #e9f1fc;
+    -fx-background-radius: 7px;
+    -fx-text-fill: #1f559b;
+    -fx-font-weight: bold;
+    -fx-padding: 8 13 8 13;
+    -fx-cursor: hand;
+}
+
+.admin-v2-secondary-button:hover {
+    -fx-background-color: #d7e7fb;
+}
+
+.admin-v2-page-scroll,
+.admin-v2-page-scroll > .viewport {
+    -fx-background-color: #f2f5fa;
+    -fx-border-color: transparent;
+}
+
+.admin-v2-page-content {
+    -fx-background-color: #f2f5fa;
+}
+
+.admin-v2-scope-note {
+    -fx-background-color: #eaf2fc;
+    -fx-background-radius: 7px;
+    -fx-text-fill: #425d7d;
+    -fx-padding: 10 13 10 13;
+}
+
+.admin-v2-section-heading {
+    -fx-text-fill: #172b4d;
+    -fx-font-size: 21px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-muted-text {
+    -fx-text-fill: #63748d;
+    -fx-font-size: 13px;
+}
+
+.admin-v2-metrics {
+    -fx-padding: 3 1 6 1;
+}
+
+.admin-v2-metric-card {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 10px;
+    -fx-border-color: #e1e8f1;
+    -fx-border-radius: 10px;
+    -fx-padding: 18;
+    -fx-effect: dropshadow(gaussian, rgba(23, 43, 77, 0.06), 9, 0.08, 0, 2);
+}
+
+.admin-v2-metric-value {
+    -fx-text-fill: #1d5da9;
+    -fx-font-size: 27px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-metric-title {
+    -fx-text-fill: #607189;
+    -fx-font-size: 12px;
+}
+
+.admin-v2-error-text {
+    -fx-text-fill: #a32828;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-module-intro {
+    -fx-padding: 0 0 4 0;
+}
+
+.admin-v2-module-heading {
+    -fx-text-fill: #172b4d;
+    -fx-font-size: 21px;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-module-toolbar {
+    -fx-padding: 10;
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 9px;
+    -fx-border-color: #e1e8f1;
+    -fx-border-radius: 9px;
+}
+
+.admin-v2-search {
+    -fx-pref-width: 260px;
+    -fx-background-radius: 7px;
+    -fx-border-radius: 7px;
+    -fx-border-color: #d7e0ec;
+    -fx-padding: 8 10 8 10;
+}
+
+.admin-v2-module-body {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 9px;
+    -fx-border-color: #e1e8f1;
+    -fx-border-radius: 9px;
+    -fx-padding: 14;
+}
+
+.admin-v2-data-table {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #e1e8f1;
+    -fx-border-radius: 7px;
+    -fx-background-radius: 7px;
+}
+
+.admin-v2-data-table .column-header-background {
+    -fx-background-color: #f3f6fa;
+}
+
+.admin-v2-data-table .column-header,
+.admin-v2-data-table .filler {
+    -fx-background-color: #f3f6fa;
+    -fx-border-color: transparent transparent #e1e8f1 transparent;
+    -fx-padding: 9 7 9 7;
+}
+
+.admin-v2-data-table .column-header .label {
+    -fx-text-fill: #465a76;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-data-table .table-row-cell {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent transparent #edf1f6 transparent;
+    -fx-cell-size: 42px;
+}
+
+.admin-v2-data-table .table-row-cell:odd {
+    -fx-background-color: #fbfcfe;
+}
+
+.admin-v2-data-table .table-row-cell:selected {
+    -fx-background-color: #e8f1fc;
+}
+
+.admin-v2-data-table .table-cell {
+    -fx-text-fill: #253852;
+    -fx-padding: 7 9 7 9;
+}
+
+.admin-v2-row-action {
+    -fx-background-color: #e9f1fc;
+    -fx-background-radius: 6px;
+    -fx-text-fill: #1f559b;
+    -fx-padding: 6 9 6 9;
+    -fx-cursor: hand;
+}
+
+.admin-v2-row-delete {
+    -fx-background-color: #fff0ef;
+    -fx-text-fill: #a32828;
+}
+
+.admin-v2-pagination {
+    -fx-padding: 4 2 0 2;
+}
+
+.admin-v2-pagination .label,
+.admin-v2-status {
+    -fx-text-fill: #63748d;
+    -fx-font-size: 12px;
+}
+
+.admin-v2-status-success {
+    -fx-text-fill: #287044;
+}
+
+.admin-v2-status-error {
+    -fx-text-fill: #a32828;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-form-label {
+    -fx-text-fill: #344967;
+    -fx-font-weight: bold;
+}
+
+.admin-v2-form-dialog {
+    -fx-background-color: #ffffff;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-root,
+.admin-dashboard-root.app-theme-dark .admin-v2-workspace,
+.admin-dashboard-root.app-theme-dark .admin-v2-page-host,
+.admin-dashboard-root.app-theme-dark .admin-v2-page-content,
+.admin-dashboard-root.app-theme-dark .admin-v2-page-scroll,
+.admin-dashboard-root.app-theme-dark .admin-v2-page-scroll > .viewport {
+    -fx-background-color: #111827;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-header,
+.admin-dashboard-root.app-theme-dark .admin-v2-metric-card,
+.admin-dashboard-root.app-theme-dark .admin-v2-module-toolbar,
+.admin-dashboard-root.app-theme-dark .admin-v2-module-body,
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table,
+.admin-dashboard-root.app-theme-dark .admin-v2-form-dialog {
+    -fx-background-color: #1f2937;
+    -fx-border-color: #374151;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-page-title,
+.admin-dashboard-root.app-theme-dark .admin-v2-section-heading,
+.admin-dashboard-root.app-theme-dark .admin-v2-metric-value {
+    -fx-text-fill: #e6edf7;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-breadcrumb,
+.admin-dashboard-root.app-theme-dark .admin-v2-account-label,
+.admin-dashboard-root.app-theme-dark .admin-v2-muted-text,
+.admin-dashboard-root.app-theme-dark .admin-v2-metric-title,
+.admin-dashboard-root.app-theme-dark .admin-v2-module-heading,
+.admin-dashboard-root.app-theme-dark .admin-v2-form-label {
+    -fx-text-fill: #b8c4d6;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .column-header,
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .filler,
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .column-header-background {
+    -fx-background-color: #273448;
+    -fx-border-color: transparent transparent #374151 transparent;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .table-row-cell {
+    -fx-background-color: #1f2937;
+    -fx-border-color: transparent transparent #374151 transparent;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .table-row-cell:odd {
+    -fx-background-color: #222f41;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .table-cell,
+.admin-dashboard-root.app-theme-dark .admin-v2-data-table .column-header .label,
+.admin-dashboard-root.app-theme-dark .admin-v2-pagination .label,
+.admin-dashboard-root.app-theme-dark .admin-v2-status {
+    -fx-text-fill: #d8e2f0;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-search,
+.admin-dashboard-root.app-theme-dark .admin-v2-form-dialog .text-field,
+.admin-dashboard-root.app-theme-dark .admin-v2-form-dialog .text-area,
+.admin-dashboard-root.app-theme-dark .admin-v2-form-dialog .combo-box,
+.admin-dashboard-root.app-theme-dark .admin-v2-form-dialog .date-picker {
+    -fx-control-inner-background: #111827;
+    -fx-background-color: #111827;
+    -fx-text-fill: #e6edf7;
+    -fx-border-color: #374151;
+}
+
+.admin-dashboard-root.app-theme-dark .admin-v2-scope-note {
+    -fx-background-color: #243449;
+    -fx-text-fill: #cfdbeb;
+}

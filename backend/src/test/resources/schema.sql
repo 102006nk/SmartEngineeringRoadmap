@@ -7,6 +7,7 @@ DROP TABLE IF EXISTS google_identities;
 DROP TABLE IF EXISTS study_tasks;
 DROP TABLE IF EXISTS student_resource_progress;
 DROP TABLE IF EXISTS student_skills;
+DROP TABLE IF EXISTS career_skills;
 DROP TABLE IF EXISTS learning_resources;
 DROP TABLE IF EXISTS roadmap_items;
 DROP TABLE IF EXISTS roadmaps;
@@ -96,6 +97,19 @@ CREATE TABLE skills (
     skill_category VARCHAR(100),
     description CLOB
 );
+
+CREATE TABLE career_skills (
+    career_id INTEGER NOT NULL,
+    skill_id INTEGER NOT NULL,
+    importance VARCHAR(30) NOT NULL DEFAULT 'IMPORTANT',
+    recommended_level VARCHAR(30) NOT NULL DEFAULT 'INTERMEDIATE',
+    PRIMARY KEY (career_id, skill_id),
+    CONSTRAINT fk_career_skills_career FOREIGN KEY (career_id)
+        REFERENCES careers(career_id),
+    CONSTRAINT fk_career_skills_skill FOREIGN KEY (skill_id)
+        REFERENCES skills(skill_id)
+);
+CREATE INDEX skill_id ON career_skills(skill_id);
 
 CREATE TABLE student_profiles (
     profile_id INTEGER AUTO_INCREMENT PRIMARY KEY,
@@ -234,7 +248,7 @@ CREATE TABLE study_schedules (
     schedule_id INTEGER AUTO_INCREMENT PRIMARY KEY,
     user_id INTEGER NOT NULL,
     title VARCHAR(200) NOT NULL,
-    description VARCHAR(2000),
+    description TEXT,
     study_date DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,

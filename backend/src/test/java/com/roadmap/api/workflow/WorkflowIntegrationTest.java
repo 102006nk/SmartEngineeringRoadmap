@@ -293,7 +293,8 @@ class WorkflowIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThan(0)));
             if (careerId == 4) {
-                assertTrue(roadmap.get("description").asText().contains("Starter roadmap"));
+                assertTrue(roadmap.get("description").asText()
+                        .contains("based on its associated skills"));
             }
         }
     }
@@ -361,12 +362,20 @@ class WorkflowIntegrationTest {
 
     @Test
     @Transactional
-    void reportsWhenCareerMappingReferencesAMissingSkillRecord() throws Exception {
-        jdbcTemplate.update("DELETE FROM skills WHERE skill_id = 24");
+    void explainsWhenCareerHasNoSkillAssociations() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO careers (career_id, career_name, description)
+                VALUES (999, 'Unmapped Career', 'No configured mappings.')
+                """);
 
-        mockMvc.perform(get("/api/careers/3/skills")
-                        .header("Authorization", studentToken))
-                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/roadmaps")
+                .header("Authorization", studentToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"careerId\":999}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString(
+                                "Ask an administrator to map skills")));
     }
 
     @Test

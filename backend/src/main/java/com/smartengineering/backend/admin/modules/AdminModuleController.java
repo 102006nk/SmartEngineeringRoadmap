@@ -103,20 +103,37 @@ public class AdminModuleController {
     }
 
     @PostMapping("/content/careers")
-    public ResponseEntity<Integer> createCareer(
+    public ResponseEntity<?> createCareer(
             @jakarta.validation.Valid @RequestBody CareerRequest request) {
         logRequest("POST", "/api/admin/content/careers", request);
-        int id = dao.createCareer(request);
-        return id > 0 ? ResponseEntity.ok(id) : ResponseEntity.badRequest().build();
+        try {
+            int id = dao.createCareer(request);
+            return id > 0
+                    ? ResponseEntity.ok(id)
+                    : ResponseEntity.badRequest().build();
+        } catch (DuplicateKeyException exception) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "detail",
+                    "A career with this name already exists."
+            ));
+        }
     }
 
     @PutMapping("/content/careers/{careerId}")
-    public ResponseEntity<Void> updateCareer(
+    public ResponseEntity<?> updateCareer(
             @PathVariable int careerId,
             @jakarta.validation.Valid @RequestBody CareerRequest request) {
         logRequest("PUT", "/api/admin/content/careers/" + careerId, request);
-        return dao.updateCareer(careerId, request)
-                ? ResponseEntity.ok().build() : ResponseEntity.notFound().build();
+        try {
+            return dao.updateCareer(careerId, request)
+                    ? ResponseEntity.ok().build()
+                    : ResponseEntity.notFound().build();
+        } catch (DuplicateKeyException exception) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "detail",
+                    "A career with this name already exists."
+            ));
+        }
     }
 
     @DeleteMapping("/content/careers/{careerId}")
@@ -124,6 +141,69 @@ public class AdminModuleController {
         logRequest("DELETE", "/api/admin/content/careers/" + careerId, null);
         return dao.deleteCareer(careerId)
                 ? ResponseEntity.ok().build() : ResponseEntity.notFound().build();
+    }
+
+    @GetMapping("/content/careers/{careerId}/skills")
+    public List<CareerSkillItem> careerSkills(@PathVariable int careerId) {
+        logRequest(
+                "GET",
+                "/api/admin/content/careers/" + careerId + "/skills",
+                null
+        );
+        return dao.findCareerSkills(careerId);
+    }
+
+    @PostMapping("/content/careers/{careerId}/skills")
+    public ResponseEntity<?> assignCareerSkill(
+            @PathVariable int careerId,
+            @jakarta.validation.Valid
+            @RequestBody CareerSkillAssignmentRequest request) {
+        logRequest(
+                "POST",
+                "/api/admin/content/careers/" + careerId + "/skills",
+                request
+        );
+        try {
+            CareerSkillItem association = dao.assignCareerSkill(
+                    careerId,
+                    request.skillId()
+            );
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(association);
+        } catch (DuplicateKeyException exception) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "detail",
+                    "This skill is already associated with the selected career."
+            ));
+        }
+    }
+
+    @PutMapping("/content/careers/{careerId}/skills")
+    public List<CareerSkillItem> replaceCareerSkills(
+            @PathVariable int careerId,
+            @jakarta.validation.Valid
+            @RequestBody CareerSkillsRequest request) {
+        logRequest(
+                "PUT",
+                "/api/admin/content/careers/" + careerId + "/skills",
+                request
+        );
+        return dao.replaceCareerSkills(careerId, request.skillIds());
+    }
+
+    @DeleteMapping("/content/careers/{careerId}/skills/{skillId}")
+    public ResponseEntity<Void> removeCareerSkill(
+            @PathVariable int careerId,
+            @PathVariable int skillId) {
+        logRequest(
+                "DELETE",
+                "/api/admin/content/careers/" + careerId + "/skills/"
+                        + skillId,
+                null
+        );
+        return dao.removeCareerSkill(careerId, skillId)
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.notFound().build();
     }
 
     @GetMapping("/content/roadmaps")
@@ -299,6 +379,11 @@ public class AdminModuleController {
     @GetMapping("/analytics")
     public AnalyticsOverview analytics() {
         return dao.findAnalytics();
+    }
+
+    @GetMapping("/progress")
+    public List<StudentProgress> studentProgress() {
+        return dao.findStudentProgress();
     }
 
     @GetMapping("/activity")

@@ -9,13 +9,17 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.sql.PreparedStatement;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 @org.springframework.context.annotation.Profile("!roadmap")
@@ -311,6 +315,7 @@ public class AdminModuleDAO {
         }
     }
 
+    @Transactional
     public int createCareer(CareerRequest request) {
         if (!validCareer(request)) return -1;
         String name = request.name().trim();
@@ -380,6 +385,148 @@ public class AdminModuleDAO {
         return jdbcTemplate.update(
                 "DELETE FROM careers WHERE career_id=?", id
         ) == 1;
+    }
+
+    public List<CareerSkillItem> findCareerSkills(int careerId) {
+        requireCareerForSkillMapping(careerId);
+        return jdbcTemplate.query("""
+                SELECT cs.career_id, cs.skill_id, s.skill_name,
+                       s.skill_category, s.description, cs.importance,
+                       cs.recommended_level
+                FROM career_skills cs
+                JOIN skills s ON s.skill_id = cs.skill_id
+                WHERE cs.career_id = ?
+                ORDER BY s.skill_name, s.skill_id
+                """, (rs, row) -> new CareerSkillItem(
+                rs.getInt("career_id"),
+                rs.getInt("skill_id"),
+                rs.getString("skill_name"),
+                rs.getString("skill_category"),
+                rs.getString("description"),
+                rs.getString("importance"),
+                rs.getString("recommended_level")
+        ), careerId);
+    }
+
+    @Transactional
+    public CareerSkillItem assignCareerSkill(int careerId, int skillId) {
+        requireCareerSkillMappingIds(careerId, skillId);
+        try {
+            jdbcTemplate.update("""
+                    INSERT INTO career_skills (career_id, skill_id)
+                    VALUES (?, ?)
+                    """, careerId, skillId);
+        } catch (DuplicateKeyException exception) {
+            throw new DuplicateKeyException(
+                    "This skill is already associated with the selected career.",
+                    exception
+            );
+        }
+        return findCareerSkills(careerId).stream()
+                .filter(item -> item.skillId() == skillId)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "The career skill association could not be loaded."
+                ));
+    }
+
+    @Transactional
+    public List<CareerSkillItem> replaceCareerSkills(
+            int careerId,
+            List<Integer> skillIds) {
+        requireCareerForSkillMapping(careerId);
+        if (skillIds == null) {
+            throw new IllegalArgumentException(
+                    "A list of skill IDs is required."
+            );
+        }
+        Set<Integer> requestedIds = new LinkedHashSet<>(skillIds);
+        if (requestedIds.size() != skillIds.size()) {
+            throw new IllegalArgumentException(
+                    "A skill may only be associated once with a career."
+            );
+        }
+        for (Integer skillId : requestedIds) {
+            if (skillId == null || skillId <= 0) {
+                throw new IllegalArgumentException(
+                        "Skill IDs must be positive numbers."
+                );
+            }
+            requireSkillForCareerMapping(skillId);
+        }
+
+        Set<Integer> existingIds = new LinkedHashSet<>(jdbcTemplate.query(
+                """
+                        SELECT skill_id FROM career_skills
+                        WHERE career_id = ?
+                        """,
+                (rs, row) -> rs.getInt("skill_id"),
+                careerId
+        ));
+        for (Integer existingId : existingIds) {
+            if (!requestedIds.contains(existingId)) {
+                jdbcTemplate.update("""
+                        DELETE FROM career_skills
+                        WHERE career_id = ? AND skill_id = ?
+                        """, careerId, existingId);
+            }
+        }
+        for (Integer requestedId : requestedIds) {
+            if (!existingIds.contains(requestedId)) {
+                jdbcTemplate.update("""
+                        INSERT INTO career_skills (career_id, skill_id)
+                        VALUES (?, ?)
+                        """, careerId, requestedId);
+            }
+        }
+        return findCareerSkills(careerId);
+    }
+
+    public boolean removeCareerSkill(int careerId, int skillId) {
+        requireCareerSkillMappingIds(careerId, skillId);
+        return jdbcTemplate.update("""
+                DELETE FROM career_skills
+                WHERE career_id = ? AND skill_id = ?
+                """, careerId, skillId) == 1;
+    }
+
+    private void requireCareerSkillMappingIds(int careerId, int skillId) {
+        requireCareerForSkillMapping(careerId);
+        requireSkillForCareerMapping(skillId);
+    }
+
+    private void requireCareerForSkillMapping(int careerId) {
+        if (careerId <= 0) {
+            throw new IllegalArgumentException(
+                    "Career ID must be a positive number."
+            );
+        }
+        if (count(
+                "SELECT COUNT(*) FROM careers WHERE career_id = ?",
+                careerId
+        ) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "The selected career does not exist."
+            );
+        }
+    }
+
+    private void requireSkillForCareerMapping(int skillId) {
+        if (skillId <= 0) {
+            throw new IllegalArgumentException(
+                    "Skill ID must be a positive number."
+            );
+        }
+        if (count(
+                "SELECT COUNT(*) FROM skills WHERE skill_id = ?",
+                skillId
+        ) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "The selected skill does not exist."
+            );
+        }
     }
 
     private boolean validCareer(CareerRequest request) {
@@ -984,6 +1131,53 @@ public class AdminModuleDAO {
                 countRows("SELECT COUNT(*) FROM learning_resources"),
                 countRows("SELECT COUNT(*) FROM skills")
         );
+    }
+
+    public List<StudentProgress> findStudentProgress() {
+        return jdbcTemplate.query("""
+                SELECT u.user_id,
+                       u.name,
+                       u.email,
+                       b.branch_name,
+                       s.semester_number,
+                       p.career_goal,
+                       (SELECT COUNT(*) FROM study_tasks t
+                        WHERE t.user_id=u.user_id) AS total_tasks,
+                       (SELECT COUNT(*) FROM study_tasks t
+                        WHERE t.user_id=u.user_id AND t.status='COMPLETED')
+                           AS completed_tasks,
+                       (SELECT COUNT(*) FROM student_resource_progress rp
+                        WHERE rp.user_id=u.user_id) AS tracked_resources,
+                       (SELECT COUNT(*) FROM student_resource_progress rp
+                        WHERE rp.user_id=u.user_id
+                          AND rp.completion_status='COMPLETED')
+                           AS completed_resources,
+                       (SELECT MAX(rp.last_accessed)
+                        FROM student_resource_progress rp
+                        WHERE rp.user_id=u.user_id) AS last_resource_accessed
+                FROM users u
+                LEFT JOIN student_profiles p ON p.user_id=u.user_id
+                LEFT JOIN branches b ON b.branch_id=p.branch_id
+                LEFT JOIN semesters s ON s.semester_id=p.semester_id
+                WHERE u.role='STUDENT'
+                ORDER BY u.name, u.user_id
+                """, (rs, row) -> {
+            java.sql.Timestamp lastAccessed =
+                    rs.getTimestamp("last_resource_accessed");
+            return new StudentProgress(
+                    rs.getLong("user_id"),
+                    rs.getString("name"),
+                    rs.getString("email"),
+                    rs.getString("branch_name"),
+                    (Integer) rs.getObject("semester_number"),
+                    rs.getString("career_goal"),
+                    rs.getLong("total_tasks"),
+                    rs.getLong("completed_tasks"),
+                    rs.getLong("tracked_resources"),
+                    rs.getLong("completed_resources"),
+                    lastAccessed == null ? null : lastAccessed.toLocalDateTime()
+            );
+        });
     }
 
     private long countRows(String sql) {

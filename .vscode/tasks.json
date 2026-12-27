@@ -1,0 +1,14 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run Smart Engineering Roadmap desktop",
+            "type": "shell",
+            "command": "${workspaceFolder}\\run-desktop.cmd",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

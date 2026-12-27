@@ -243,6 +243,21 @@ CREATE TABLE IF NOT EXISTS `skills` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `career_skills`
+--
+
+CREATE TABLE IF NOT EXISTS `career_skills` (
+  `career_id` int NOT NULL,
+  `skill_id` int NOT NULL,
+  `importance` varchar(30) NOT NULL DEFAULT 'IMPORTANT',
+  `recommended_level` varchar(30) NOT NULL DEFAULT 'INTERMEDIATE',
+  PRIMARY KEY (`career_id`,`skill_id`),
+  KEY `skill_id` (`skill_id`),
+  CONSTRAINT `fk_career_skills_career` FOREIGN KEY (`career_id`) REFERENCES `careers` (`career_id`),
+  CONSTRAINT `fk_career_skills_skill` FOREIGN KEY (`skill_id`) REFERENCES `skills` (`skill_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+--
 -- Dumping data for table `skills`
 --
 
@@ -408,6 +423,27 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `email` (`email`)
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `study_schedules`
+--
+
+CREATE TABLE IF NOT EXISTS `study_schedules` (
+  `schedule_id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  `title` varchar(200) NOT NULL,
+  `description` text,
+  `study_date` date NOT NULL,
+  `start_time` time NOT NULL,
+  `end_time` time NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'PENDING',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`schedule_id`),
+  KEY `idx_study_schedules_user_date` (`user_id`,`study_date`,`start_time`),
+  CONSTRAINT `fk_study_schedules_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_study_schedules_time` CHECK ((`end_time` > `start_time`)),
+  CONSTRAINT `chk_study_schedules_status` CHECK ((`status` in ('PENDING','IN_PROGRESS','COMPLETED')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
 -- Table structure for table `google_identities`

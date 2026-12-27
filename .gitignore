@@ -11,8 +11,9 @@
 .idea/
 *.iml
 
-# VS Code settings (optional)
-.vscode/
+# VS Code settings (optional); keep the desktop launch task shareable.
+.vscode/*
+!.vscode/tasks.json
 
 # Local credentials
 .env

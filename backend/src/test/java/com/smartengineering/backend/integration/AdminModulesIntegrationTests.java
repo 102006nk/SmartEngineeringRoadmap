@@ -28,6 +28,7 @@ class AdminModulesIntegrationTests extends ApiIntegrationTestSupport {
                 "/api/admin/subjects",
                 "/api/admin/skills",
                 "/api/admin/analytics",
+                "/api/admin/progress",
                 "/api/admin/activity",
                 "/api/admin/reports/summary",
                 "/api/admin/content/roadmaps",
@@ -615,11 +616,14 @@ class AdminModulesIntegrationTests extends ApiIntegrationTestSupport {
         );
         assertEquals(200, careerCreate.statusCode());
         int careerId = readJson(careerCreate.body()).asInt();
+        HttpResponse<String> duplicateCareer = send(
+                admin.token(), "POST", "/api/admin/content/careers",
+                "{\"name\":\"QA Career\",\"description\":\"Duplicate\"}"
+        );
+        assertEquals(409, duplicateCareer.statusCode());
         assertEquals(
-                409,
-                send(admin.token(), "POST", "/api/admin/content/careers",
-                        "{\"name\":\"QA Career\",\"description\":\"Duplicate\"}")
-                        .statusCode()
+                "A career with this name already exists.",
+                readJson(duplicateCareer.body()).path("detail").asText()
         );
         HttpResponse<String> careerUpdate = send(
                 admin.token(), "PUT", "/api/admin/content/careers/" + careerId,
@@ -1155,6 +1159,47 @@ class AdminModulesIntegrationTests extends ApiIntegrationTestSupport {
                         "{\"skillId\":" + skillId + ",\"subjectId\":999999}")
                         .statusCode()
         );
+    }
+
+    @Test
+    void adminCanReviewStudentTaskAndResourceProgress() throws Exception {
+        Account admin = registerAccount();
+        jdbcTemplate.update(
+                "UPDATE users SET role='ADMIN' WHERE user_id=?",
+                admin.userId()
+        );
+        Account student = registerAccount();
+        long roadmapId = createRoadmap(student.userId(), "Progress review");
+        createStudyTask(student.userId(), roadmapId, "Completed task");
+        long resourceId = createResource(
+                "Progress review resource",
+                "WEBSITE",
+                "https://example.invalid/progress-review"
+        );
+        trackResource(resourceId);
+        jdbcTemplate.update("""
+                INSERT INTO student_resource_progress
+                    (user_id, resource_id, completion_status, last_accessed)
+                VALUES (?, ?, 'COMPLETED', CURRENT_TIMESTAMP)
+                """, student.userId(), resourceId);
+
+        HttpResponse<String> response =
+                send(admin.token(), "GET", "/api/admin/progress", null);
+
+        assertEquals(200, response.statusCode());
+        JsonNode studentRecord = null;
+        for (JsonNode record : readJson(response.body())) {
+            if (record.path("userId").asLong() == student.userId()) {
+                studentRecord = record;
+                break;
+            }
+        }
+        assertTrue(studentRecord != null);
+        assertEquals(1, studentRecord.path("totalTasks").asLong());
+        assertEquals(1, studentRecord.path("completedTasks").asLong());
+        assertEquals(1, studentRecord.path("trackedResources").asLong());
+        assertEquals(1, studentRecord.path("completedResources").asLong());
+        assertFalse(studentRecord.path("lastResourceAccessed").isNull());
     }
 
     private long countRows(String tableName) {

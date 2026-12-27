@@ -47,6 +47,7 @@ abstract class ApiIntegrationTestSupport {
     private final List<Long> userIds = new ArrayList<>();
     private final List<Long> resourceIds = new ArrayList<>();
     private final List<Long> careerIds = new ArrayList<>();
+    private final List<Long> skillIds = new ArrayList<>();
     private final List<String> tokens = new ArrayList<>();
 
     protected Account registerAccount() throws Exception {
@@ -195,6 +196,10 @@ abstract class ApiIntegrationTestSupport {
         careerIds.add(careerId);
     }
 
+    protected void trackSkill(long skillId) {
+        skillIds.add(skillId);
+    }
+
     private long insertId(
             String generatedKeyColumn,
             String sql,
@@ -270,8 +275,44 @@ abstract class ApiIntegrationTestSupport {
         }
         for (Long careerId : careerIds) {
             jdbcTemplate.update(
+                    "DELETE FROM career_skills WHERE career_id = ?",
+                    careerId
+            );
+            jdbcTemplate.update(
                     "DELETE FROM careers WHERE career_id = ?",
                     careerId
+            );
+        }
+        for (Long skillId : skillIds) {
+            jdbcTemplate.update(
+                    "DELETE FROM career_skills WHERE skill_id = ?",
+                    skillId
+            );
+            jdbcTemplate.update(
+                    """
+                            DELETE FROM student_resource_progress
+                            WHERE resource_id IN (
+                                SELECT resource_id FROM learning_resources
+                                WHERE skill_id = ?
+                            )
+                            """,
+                    skillId
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM learning_resources WHERE skill_id = ?",
+                    skillId
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM roadmap_items WHERE skill_id = ?",
+                    skillId
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM student_skills WHERE skill_id = ?",
+                    skillId
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM skills WHERE skill_id = ?",
+                    skillId
             );
         }
         tokens.forEach(sessionTokenService::revoke);

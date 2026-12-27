@@ -4,7 +4,7 @@ The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production
 
 ## Database setup and safety
 
-`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 18 tables, including provider identity, Gmail connection, auth session, and password reset token tables, and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
+`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 19 tables, including `study_schedules`, provider identity, Gmail connection, auth session, and password reset token tables, and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
 
 The script does not alter a table that already exists, so it is safe to rerun for its table/seed setup but will not repair an older or partially migrated schema. Back up the database before any schema change. For a fresh database, create the schema first, then run `database/database.sql` against it.
 
@@ -33,6 +33,59 @@ cmd.exe /c "mysql -u root -p smart_engineering_roadmap < database\migrations\V10
 
 The command prompts for the MySQL root password. Replace `root` or the database
 name if your local MySQL setup uses different values.
+
+`V11__study_schedules.sql` creates the schedule table for databases that do not
+already have it. It intentionally does not use `IF NOT EXISTS`: if the table
+exists, the migration stops with an error rather than silently treating a
+possibly mismatched schema as complete. It does not alter or remove existing
+data. Before considering V11, inspect the target:
+
+```sql
+SHOW CREATE TABLE study_schedules;
+```
+
+If that table exists, compare its columns, nullability, defaults, primary key,
+foreign key and cascade behavior, check constraints, and
+`idx_study_schedules_user_date` index with the definition in
+`backend/src/main/resources/schema.sql`. If it matches, do not run V11; the
+table is already present. If it differs, stop and plan a separately reviewed
+schema reconciliation after a backup. Apply V11 only when the table is absent
+and `users.user_id` exists. After backing up the database, run from the
+repository root in Command Prompt:
+
+```cmd
+mysql -u roadmap_app -p smart_engineering_roadmap < database\migrations\V11__study_schedules.sql
+```
+
+The `-p` option prompts for the MySQL password. Replace the account/database
+name for your local setup. Verify the resulting table with `SHOW CREATE TABLE
+study_schedules;` and a test schedule owned by a non-production test account.
+Production compatibility with MySQL 8.4 has not been validated by this change.
+
+`V12__career_skill_mappings.sql` creates the normalized many-to-many
+`career_skills` table and backfills the former curated career-to-skill rules
+only for careers that do not already have mappings. Existing mapping rows and
+student roadmap records are not deleted or replaced. The join table uses
+`(career_id, skill_id)` as its primary key and foreign keys to `careers` and
+`skills`; each added row gets the existing `IMPORTANT` and `INTERMEDIATE`
+defaults.
+
+Before applying V12, inspect `SHOW CREATE TABLE career_skills;` if the table
+already exists. It must include `career_id`, `skill_id`, `importance`,
+`recommended_level`, the composite primary key, and foreign keys to both
+catalogue tables. If its shape differs, stop and review the schema instead of
+assuming `CREATE TABLE IF NOT EXISTS` repairs it. Back up first, then apply
+from the repository root in Command Prompt:
+
+```cmd
+mysql -u roadmap_app -p smart_engineering_roadmap < database\migrations\V12__career_skill_mappings.sql
+```
+
+For fresh installs, run V12 after `database/database.sql` to seed the
+compatibility mappings. New careers have no default mapping; an administrator
+must map at least one skill before students can generate a roadmap for that
+career. Roadmap generation reports this as a conflict with instructions to
+contact an administrator. Existing roadmaps and their items remain available.
 
 Inspect the live schema with MySQL before deciding whether a legacy migration is
 needed:
@@ -93,14 +146,21 @@ $env:OAUTH_TOKEN_ENCRYPTION_KEY = "<base64-encoded-32-byte-random-key>"
 mvn -f backend\pom.xml spring-boot:run
 ```
 
-In a second PowerShell window, set the client ID (do not set the client secret)
-and launch the JavaFX desktop client:
+From the repository root, in a second PowerShell window, set the client ID (do
+not set the client secret) and launch the JavaFX desktop client:
 
 ```powershell
 $env:GOOGLE_OAUTH_CLIENT_ID = "<installed.client_id>"
 $env:GITHUB_OAUTH_CLIENT_ID = "<github-oauth-app-client-id>"
-mvn -f desktop-frontend\pom.xml javafx:run
+.\run-desktop.cmd
 ```
+
+The launcher works from the repository root and always runs Maven from
+`desktop-frontend`. If launching Maven directly, use
+`mvn -f desktop-frontend\pom.xml javafx:run` from the repository root, or
+`mvn javafx:run` from inside `desktop-frontend`.
+In VS Code, choose **Terminal > Run Task > Run Smart Engineering Roadmap
+desktop** to use the same launcher.
 
 `OAUTH_TOKEN_ENCRYPTION_KEY` is a backend-only AES-256 key used to encrypt
 retained GitHub and Gmail provider tokens. Generate it once and store it in a
@@ -253,7 +313,13 @@ All paths below are under `/api` and require a bearer token unless noted.
 | Bookmarks/progress | `GET /resource-progress`, `GET /resource-progress/bookmarks`, `PUT` or `DELETE /resource-progress/{resourceId}/bookmark`, `PUT /resource-progress/{resourceId}/status?status=…` |
 | Study schedule | `POST /study-schedule/generate`, `GET /study-schedule/today`, `GET /study-schedule/upcoming` |
 | Study tasks | `GET /tasks`, `PUT /tasks/{taskId}/status?status=…`, `PUT /tasks/{taskId}/schedule`, `GET /tasks/completed/count`, `GET /tasks/pending/count` |
+| Admin console | ADMIN-only `GET /admin/dashboard/overview`, `/admin/users`, `/admin/branches`, `/admin/semesters`, `/admin/subjects`, `/admin/skills`, `/admin/content/roadmaps`, `/admin/content/roadmap-items`, `/admin/progress`, `/admin/activity`, and `/admin/reports/summary`; management collections also support their documented `POST`, `PUT`, and `DELETE` operations |
+| Admin career skills | ADMIN-only `GET` and `PUT /admin/content/careers/{careerId}/skills`, `POST` to assign a skill, and `DELETE /admin/content/careers/{careerId}/skills/{skillId}` |
 | Admin resource mapping | `PUT /admin/resources/{resourceId}/mapping` (ADMIN only) |
+
+`GET /admin/progress` returns a per-student snapshot derived from profiles,
+completed study tasks, and learning-resource progress. The admin console uses
+the existing MySQL tables and does not apply schema changes.
 
 Reschedule a pending task with `PUT /tasks/{taskId}/schedule` and JSON fields
 `scheduledDate` (`YYYY-MM-DD`) and `startTime` (`HH:mm`). The service preserves

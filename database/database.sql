@@ -165,7 +165,6 @@ CREATE TABLE IF NOT EXISTS `roadmap_items` (
 
 LOCK TABLES `roadmap_items` WRITE;
 /*!40000 ALTER TABLE `roadmap_items` DISABLE KEYS */;
-INSERT INTO `roadmap_items` VALUES (1,1,19,'Learn Data Visualization','Develop the skill: Data Visualization. Presenting information through charts and visualizations.. Related subjects: No direct subject match found',1,'IN_PROGRESS','2026-12-08',NULL,NULL),(2,1,2,'Learn Python','Develop the skill: Python. Programming language used in automation, data analysis and AI.. Related subjects: No direct subject match found',2,'IN_PROGRESS','2026-12-18',NULL,NULL),(3,1,14,'Learn SQL','Develop the skill: SQL. Query language for relational database systems.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL),(4,2,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'COMPLETED','2026-12-08',NULL,NULL),(5,2,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18',NULL,NULL),(6,2,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL),(7,3,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'PENDING','2026-12-08',NULL,NULL),(8,3,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18',NULL,NULL),(9,3,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL),(10,4,7,'Learn CSS','Develop the skill: CSS. Stylesheet language for designing web interfaces.. Related subjects: No direct subject match found',1,'PENDING','2026-12-08',NULL,NULL),(11,4,6,'Learn HTML','Develop the skill: HTML. Markup language for structuring web pages.. Related subjects: No direct subject match found',2,'PENDING','2026-12-18',NULL,NULL),(12,4,5,'Learn JavaScript','Develop the skill: JavaScript. Programming language used for interactive web applications.. Related subjects: No direct subject match found',3,'PENDING','2026-12-28',NULL,NULL) ON DUPLICATE KEY UPDATE `item_id` = `item_id`;
 /*!40000 ALTER TABLE `roadmap_items` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -197,7 +196,6 @@ CREATE TABLE IF NOT EXISTS `roadmaps` (
 
 LOCK TABLES `roadmaps` WRITE;
 /*!40000 ALTER TABLE `roadmaps` DISABLE KEYS */;
-INSERT INTO `roadmaps` VALUES (1,2,'Data Analyst Learning Roadmap','Data Analyst','Personalized roadmap for Data Analyst based on career skills and academic subjects.','2026-11-28','2027-05-28','ACTIVE','2026-11-28 17:26:16'),(2,2,'Web Developer Learning Roadmap','Web Developer','Personalized roadmap for Web Developer based on career skills and academic subjects.','2026-11-28','2027-05-28','ACTIVE','2026-11-28 19:26:05'),(3,2,'Web Developer Learning Roadmap','Web Developer','Personalized roadmap for Web Developer based on career skills and academic subjects.','2026-11-28','2027-05-28','ACTIVE','2026-11-28 19:43:31'),(4,2,'Web Developer Learning Roadmap','Web Developer','Personalized roadmap for Web Developer based on career skills and academic subjects.','2026-11-28','2027-05-28','ACTIVE','2026-11-28 19:43:35') ON DUPLICATE KEY UPDATE `roadmap_id` = `roadmap_id`;
 /*!40000 ALTER TABLE `roadmaps` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -298,7 +296,6 @@ CREATE TABLE IF NOT EXISTS `student_profiles` (
 
 LOCK TABLES `student_profiles` WRITE;
 /*!40000 ALTER TABLE `student_profiles` DISABLE KEYS */;
-INSERT INTO `student_profiles` VALUES (3,2,1,2,'python','python, c, cpp','full stack developer',4.00) ON DUPLICATE KEY UPDATE `profile_id` = `profile_id`;
 /*!40000 ALTER TABLE `student_profiles` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -537,7 +534,6 @@ CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
 
 LOCK TABLES `users` WRITE;
 /*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` VALUES (1,'Meenakshi','meenakshi123@gmail.com','$2a$12$MQ4KhbQWvAlDTTaSRa2t.OEZ//Zujx6Wy/6MyB.F7hHt3cgyHYXMa','STUDENT','2026-11-28 15:52:01'),(2,'user1','user1@gmail.com','$2a$12$FfFf2EkAaOut51eOHMPx6.H8xky124wM9H4CXWFPgTMk0m8iLBk9a','STUDENT','2026-11-28 15:53:12'),(3,'Namratha','namratha@gmail.com','$2a$12$JLPmKcBAVg3EyxrWS3lvWOw7rOmKqmwvbD2foDXFsOpTTI7RZDNWe','STUDENT','2026-12-06 10:41:53') ON DUPLICATE KEY UPDATE `user_id` = `user_id`;
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
 UNLOCK TABLES;
 

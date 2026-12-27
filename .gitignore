@@ -1,6 +1,9 @@
 # Maven build output
 **/target/
 
+# Gradle and other build output
+**/build/
+
 # Java compiled files
 *.class
 
@@ -20,6 +23,20 @@
 .env.*
 !.env.example
 application-local.properties
+**/application-local.properties
+**/.secrets/
+**/credentials.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+
+# Local database backups and dumps
+**/*backup*.sql
+**/*dump*.sql
+**/*.sql.bak
+**/*.sql.gz
+**/*.dump
 
 # OS files
 .DS_Store

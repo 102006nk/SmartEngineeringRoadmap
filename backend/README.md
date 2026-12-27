@@ -2,9 +2,31 @@
 
 The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production schema initialization and migrations are deliberately not automatic.
 
+## Requirements
+
+- JDK 25
+- MySQL Server 8.4
+- Maven available as `mvn`
+
+Use a local development database and a dedicated local database account. Do not
+put passwords, OAuth credentials, tokens, or private keys in the repository.
+
 ## Database setup and safety
 
-`database/database.sql` targets the existing `smart_engineering_roadmap` schema. It creates missing tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds rows without replacing existing rows when a primary or unique key already exists. The dump contains all 19 tables, including `study_schedules`, provider identity, Gmail connection, auth session, and password reset token tables, and the current scheduling metadata columns: `roadmap_items.subject_id`, `roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and `study_tasks.roadmap_item_id`.
+`database/database.sql` is the fresh-install schema and safe catalogue seed
+script for the `smart_engineering_roadmap` database. It creates missing tables
+with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds catalogue
+rows without replacing existing rows when a primary or unique key already
+exists. It includes the schema for `study_schedules`, provider identity, Gmail
+connection, auth session, and password reset token tables, and the current
+scheduling metadata columns: `roadmap_items.subject_id`,
+`roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and
+`study_tasks.roadmap_item_id`. It does not seed user accounts or
+user-linked profile and roadmap records.
+
+The root `backup.sql` and `backup2.sql` files are local database backups, are
+not needed for setup, and are excluded from Git. Keep any local backup private;
+never commit or upload it.
 
 The script does not alter a table that already exists, so it is safe to rerun for its table/seed setup but will not repair an older or partially migrated schema. Back up the database before any schema change. For a fresh database, create the schema first, then run `database/database.sql` against it.
 
@@ -96,7 +118,7 @@ SHOW CREATE TABLE learning_resources;
 SHOW CREATE TABLE study_tasks;
 ```
 
-For a fresh database, create the schema from PowerShell, then import the dump
+For a fresh database, create the schema from PowerShell, then import the SQL
 from Command Prompt (`cmd.exe`) at the repository root. Replace `your_user`
 with your local MySQL account:
 

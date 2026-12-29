@@ -169,9 +169,14 @@ public class StudyScheduleDAO {
         jdbcTemplate.update(
                 """
                         UPDATE study_schedules
-                        SET status = ?
+                        SET status = ?,
+                            completed_at = CASE
+                                WHEN ? = 'COMPLETED' AND completed_at IS NULL
+                                    THEN CURRENT_TIMESTAMP
+                                ELSE completed_at END
                         WHERE user_id = ? AND schedule_id = ?
                         """,
+                status.name(),
                 status.name(),
                 userId,
                 scheduleId

@@ -5,6 +5,7 @@ import com.smartengineering.backend.dashboard.model.DashboardSummary;
 import com.smartengineering.backend.dashboard.model.ProgressSummary;
 import com.smartengineering.backend.dashboard.service.DashboardService;
 import com.smartengineering.backend.dashboard.service.ProgressService;
+import com.smartengineering.backend.tracking.StudyStreakService;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,13 +22,23 @@ public class DashboardController {
 
     private final DashboardService dashboardService;
     private final ProgressService progressService;
+    private final StudyStreakService studyStreakService;
 
     public DashboardController(
             DashboardService dashboardService,
-            ProgressService progressService) {
+            ProgressService progressService,
+            StudyStreakService studyStreakService) {
 
         this.dashboardService = dashboardService;
         this.progressService = progressService;
+        this.studyStreakService = studyStreakService;
+    }
+
+    @GetMapping("/{userId}/streak")
+    public StudyStreakService.StudyStreakResponse getStreak(
+            @PathVariable long userId,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return studyStreakService.getStreak(requireCurrentUser(userId, currentUser));
     }
 
     // Get complete dashboard summary

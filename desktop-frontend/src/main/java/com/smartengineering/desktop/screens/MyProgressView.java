@@ -67,6 +67,7 @@ public class MyProgressView {
     private boolean summaryRequestInProgress;
     private boolean chartRequestInProgress;
     private boolean skillsRequestInProgress;
+    private boolean streakRequestInProgress;
 
     public MyProgressView(
             DashboardApiService dashboardApi,
@@ -417,6 +418,28 @@ public class MyProgressView {
         loadSummary();
         loadProgressAreas();
         loadStudentSkills();
+        loadStreak();
+    }
+
+    private void loadStreak() {
+        if (streakRequestInProgress) {
+            return;
+        }
+        streakRequestInProgress = true;
+        streakValue.setText("Loading...");
+        dashboardApi.getStreak().whenComplete((streak, error) -> Platform.runLater(() -> {
+            streakRequestInProgress = false;
+            if (error != null || streak == null) {
+                streakValue.setText("Unavailable");
+                return;
+            }
+            streakValue.setText(streak.currentStreak() + " day"
+                    + (streak.currentStreak() == 1 ? "" : "s"));
+            Label note = (Label) ((VBox) streakValue.getParent()).getChildren().get(2);
+            note.setText("Longest: " + streak.longestStreak()
+                    + " day" + (streak.longestStreak() == 1 ? "" : "s")
+                    + (streak.lastStudyDate() == null ? "" : " · Last study: " + streak.lastStudyDate()));
+        }));
     }
 
     private void loadSummary() {

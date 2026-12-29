@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,8 @@ import com.roadmap.integration.StudentProfile;
 import com.roadmap.integration.StudentProfileService;
 import com.roadmap.model.StudyTask;
 import com.roadmap.model.Subject;
+import com.smartengineering.backend.tracking.ActivityHistoryService;
+import com.smartengineering.backend.tracking.SkillTrackingService;
 
 @Service
 public class StudySchedulerService {
@@ -40,16 +43,32 @@ public class StudySchedulerService {
     private final SubjectDAO subjectDAO;
     private final ObjectProvider<StudentProfileService> studentProfileServiceProvider;
     private final ObjectProvider<RoadmapService> roadmapServiceProvider;
+    private final ActivityHistoryService activityHistoryService;
+    private final SkillTrackingService skillTrackingService;
+
+    @Autowired
+    public StudySchedulerService(
+            StudyTaskDAO studyTaskDAO,
+            SubjectDAO subjectDAO,
+            ObjectProvider<StudentProfileService> studentProfileServiceProvider,
+            ObjectProvider<RoadmapService> roadmapServiceProvider,
+            ActivityHistoryService activityHistoryService,
+            SkillTrackingService skillTrackingService) {
+        this.studyTaskDAO = studyTaskDAO;
+        this.subjectDAO = subjectDAO;
+        this.studentProfileServiceProvider = studentProfileServiceProvider;
+        this.roadmapServiceProvider = roadmapServiceProvider;
+        this.activityHistoryService = activityHistoryService;
+        this.skillTrackingService = skillTrackingService;
+    }
 
     public StudySchedulerService(
             StudyTaskDAO studyTaskDAO,
             SubjectDAO subjectDAO,
             ObjectProvider<StudentProfileService> studentProfileServiceProvider,
             ObjectProvider<RoadmapService> roadmapServiceProvider) {
-        this.studyTaskDAO = studyTaskDAO;
-        this.subjectDAO = subjectDAO;
-        this.studentProfileServiceProvider = studentProfileServiceProvider;
-        this.roadmapServiceProvider = roadmapServiceProvider;
+        this(studyTaskDAO, subjectDAO, studentProfileServiceProvider,
+                roadmapServiceProvider, null, null);
     }
 
     @Transactional
@@ -161,6 +180,12 @@ public class StudySchedulerService {
         Integer roadmapItemId = studyTaskDAO.findRoadmapItemId(taskId, userId);
         if (roadmapItemId != null) {
             studyTaskDAO.synchronizeRoadmapItemStatus(roadmapItemId, userId);
+        }
+        if ("COMPLETED".equals(normalizedStatus) && activityHistoryService != null) {
+            activityHistoryService.recordTaskCompletion(userId, taskId);
+            Integer skillId = studyTaskDAO.findSkillIdForRoadmapItem(roadmapItemId);
+            skillTrackingService.trackDirectSkill(userId, skillId);
+            skillTrackingService.trackSubjectSkills(userId, task.getSubjectId());
         }
     }
 

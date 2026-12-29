@@ -5,6 +5,8 @@ import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.LearningResource;
 import com.smartengineering.desktop.model.Roadmap;
 import com.smartengineering.desktop.model.StudySchedule;
+import com.smartengineering.desktop.screens.AiFeatureDialogs;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.DashboardApiService;
 import com.smartengineering.desktop.service.AuthenticationApiService;
 import com.smartengineering.desktop.service.GoogleOAuthFlow;
@@ -75,6 +77,7 @@ public class DashboardView {
     private final StudyScheduleApiService scheduleApi;
     private final RoadmapApiService roadmapApi;
     private final LearningResourceApiService resourceApi;
+    private final AiApiService aiApi;
     private final AuthSession session;
     private final Runnable onLogout;
     private final SidebarNavigation sidebarNavigation;
@@ -140,6 +143,7 @@ public class DashboardView {
         scheduleApi = new StudyScheduleApiService(session);
         roadmapApi = new RoadmapApiService(session);
         resourceApi = new LearningResourceApiService(session);
+        aiApi = new AiApiService(session);
         retryButton.setOnAction(event -> loadDashboard());
         tasksRetryButton.setOnAction(event -> loadUpcomingTasks());
         scheduleRetryButton.setOnAction(event -> loadTodaySchedule());
@@ -275,7 +279,11 @@ public class DashboardView {
         VBox heading = new VBox(4, title, subtitle);
         heading.getStyleClass().add("dashboard-heading");
         HBox user = createUserBadge();
-        HBox topbar = new HBox(18, heading, user);
+        Button aiAssistantButton = new Button("AI Study Assistant");
+        aiAssistantButton.getStyleClass().add("secondary-button");
+        aiAssistantButton.setOnAction(event ->
+                AiFeatureDialogs.showAssistantDialog(root, aiApi));
+        HBox topbar = new HBox(18, heading, aiAssistantButton, user);
         topbar.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(heading, Priority.ALWAYS);
         topbar.getStyleClass().add("topbar");

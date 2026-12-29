@@ -21,7 +21,7 @@ import java.util.concurrent.ExecutionException;
 public class DashboardApiService {
 
     private static final URI BASE_URI =
-            URI.create("http://localhost:8080/api/dashboard");
+            BackendApiConfiguration.apiEndpointUri("dashboard");
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
     private static final List<String> DASHBOARD_FIELDS = List.of(
@@ -49,6 +49,10 @@ public class DashboardApiService {
     private final AuthSession session;
     private final URI baseUri;
     private final Duration requestTimeout;
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "dashboard");
+    }
 
     public DashboardApiService(AuthSession session) {
         this(
@@ -79,6 +83,10 @@ public class DashboardApiService {
     public CompletableFuture<JsonNode> getDashboardSummary() {
         return get("", DashboardSummary.class)
                 .thenApply(summary -> objectMapper.<JsonNode>valueToTree(summary));
+    }
+
+    public CompletableFuture<StreakResponse> getStreak() {
+        return get("/streak", StreakResponse.class);
     }
 
     public CompletableFuture<ProgressSummary> getRoadmapProgress() {
@@ -230,5 +238,11 @@ public class DashboardApiService {
             int pendingItems,
             int totalItems
     ) {
+    }
+
+    public record StreakResponse(
+            int currentStreak,
+            int longestStreak,
+            String lastStudyDate) {
     }
 }

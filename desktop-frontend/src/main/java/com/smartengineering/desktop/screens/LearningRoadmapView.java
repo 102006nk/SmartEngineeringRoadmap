@@ -2,6 +2,7 @@ package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.Roadmap;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.RoadmapApiService;
 
 import javafx.application.Platform;
@@ -37,6 +38,7 @@ public class LearningRoadmapView {
     private static final int SUMMARY_STEP_LIMIT = 3;
 
     private final RoadmapApiService apiService;
+    private final AiApiService aiApi;
     private final Runnable onExploreCareers;
     private final BorderPane root;
     private final VBox pageContent;
@@ -67,6 +69,7 @@ public class LearningRoadmapView {
             AuthSession session,
             Runnable onExploreCareers) {
         apiService = new RoadmapApiService(session);
+        aiApi = new AiApiService(session);
         this.onExploreCareers = Objects.requireNonNull(
                 onExploreCareers,
                 "onExploreCareers"
@@ -169,7 +172,11 @@ public class LearningRoadmapView {
         subtitle.getStyleClass().add("page-subtitle");
         VBox pageHeader = new VBox(5, heading, subtitle);
 
-        HBox statusRow = new HBox(12, statusLabel, refreshButton);
+        Button aiPreviewButton = new Button("AI Roadmap Preview");
+        aiPreviewButton.getStyleClass().add("secondary-button");
+        aiPreviewButton.setOnAction(event ->
+                AiFeatureDialogs.showRoadmapPreviewDialog(root, aiApi, roadmapSelector.getValue()));
+        HBox statusRow = new HBox(12, statusLabel, aiPreviewButton, refreshButton);
         statusRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 

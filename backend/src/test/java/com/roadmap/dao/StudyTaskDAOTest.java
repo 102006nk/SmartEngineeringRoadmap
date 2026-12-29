@@ -56,7 +56,8 @@ class StudyTaskDAOTest {
                     end_time TIME,
                     estimated_minutes INTEGER,
                     priority VARCHAR(20),
-                    status VARCHAR(20)
+                    status VARCHAR(20),
+                    completed_at TIMESTAMP
                 )
                 """);
         studyTaskDAO = new StudyTaskDAO(jdbcTemplate);

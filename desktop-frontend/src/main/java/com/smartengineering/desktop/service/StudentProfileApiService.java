@@ -18,8 +18,12 @@ import java.util.concurrent.CompletionException;
 
 public class StudentProfileApiService {
 
-    private static final URI BASE_URI = URI.create("http://localhost:8080/api");
+    private static final URI BASE_URI = BackendApiConfiguration.apiRootUri();
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiRootUri(apiUrl);
+    }
 
     private final AuthSession session;
     private final HttpClient httpClient;

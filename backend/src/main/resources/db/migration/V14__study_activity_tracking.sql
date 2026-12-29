@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS study_activity_history (
+    activity_id BIGINT NOT NULL AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    activity_type VARCHAR(30) NOT NULL,
+    source_id BIGINT NOT NULL,
+    skill_id INT NULL,
+    subject_id INT NULL,
+    completed_at TIMESTAMP NOT NULL,
+    duration_minutes INT NULL,
+    score INT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (activity_id),
+    UNIQUE KEY uq_study_activity_user_type_source (user_id, activity_type, source_id),
+    KEY idx_study_activity_user_completed (user_id, completed_at),
+    KEY idx_study_activity_skill (skill_id),
+    KEY idx_study_activity_subject (subject_id),
+    CONSTRAINT fk_study_activity_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_study_activity_skill FOREIGN KEY (skill_id) REFERENCES skills(skill_id) ON DELETE SET NULL,
+    CONSTRAINT fk_study_activity_subject FOREIGN KEY (subject_id) REFERENCES branch_semester_subjects(subject_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

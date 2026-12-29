@@ -2,6 +2,7 @@ package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.StudySchedule;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.StudyScheduleApiService;
 import com.smartengineering.desktop.service.StudyScheduleApiService.ScheduleRequest;
 
@@ -56,6 +57,7 @@ public class StudyScheduleView {
             DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
 
     private final StudyScheduleApiService apiService;
+    private final AiApiService aiApi;
     private final Runnable onSchedulesChanged;
     private final VBox content;
     private final ScrollPane root;
@@ -87,6 +89,7 @@ public class StudyScheduleView {
         apiService = new StudyScheduleApiService(
                 Objects.requireNonNull(session, "session")
         );
+        aiApi = new AiApiService(session);
         this.onSchedulesChanged = Objects.requireNonNull(
                 onSchedulesChanged,
                 "onSchedulesChanged"
@@ -268,11 +271,21 @@ public class StudyScheduleView {
         calendarButton.setMaxWidth(Double.MAX_VALUE);
         calendarButton.setOnAction(event -> showCalendar());
 
+        Button aiWeeklyPlanButton = new Button("AI Weekly Priorities");
+        aiWeeklyPlanButton.getStyleClass().addAll(
+                "secondary-button",
+                "study-schedule-action-button"
+        );
+        aiWeeklyPlanButton.setMaxWidth(Double.MAX_VALUE);
+        aiWeeklyPlanButton.setOnAction(event ->
+                AiFeatureDialogs.showStudyPlanDialog(root, aiApi));
+
         card.getChildren().addAll(
                 title,
                 addButton,
                 rescheduleButton,
-                calendarButton
+                calendarButton,
+                aiWeeklyPlanButton
         );
         return card;
     }

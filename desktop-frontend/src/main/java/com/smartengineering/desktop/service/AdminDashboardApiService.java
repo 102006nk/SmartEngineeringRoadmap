@@ -45,7 +45,9 @@ public class AdminDashboardApiService {
                 HttpClient.newBuilder()
                         .connectTimeout(CONNECT_TIMEOUT)
                         .build(),
-                overviewUriFor(System.getenv("ROADMAP_API_URL")),
+                BackendApiConfiguration.apiEndpointUri(
+                        "admin/dashboard/overview"
+                ),
                 REQUEST_TIMEOUT
         );
     }
@@ -69,8 +71,10 @@ public class AdminDashboardApiService {
     }
 
     static URI overviewUriFor(String apiUrl) {
-        return AuthenticationApiService.baseUriFor(apiUrl)
-                .resolve("admin/dashboard/overview");
+        return BackendApiConfiguration.apiEndpointUri(
+                apiUrl,
+                "admin/dashboard/overview"
+        );
     }
 
     public CompletableFuture<AdminOverview> getOverview() {

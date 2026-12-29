@@ -34,12 +34,18 @@ public class LearningResourceDAO {
     private static final String UPSERT_PROGRESS = """
             INSERT INTO student_resource_progress
                 (user_id, resource_id, is_bookmarked,
-                 completion_status, last_accessed)
-            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                 completion_status, last_accessed, completed_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP,
+                   CASE WHEN ? = 'COMPLETED' THEN CURRENT_TIMESTAMP ELSE NULL END)
             ON DUPLICATE KEY UPDATE
                 is_bookmarked = VALUES(is_bookmarked),
                 completion_status = VALUES(completion_status),
-                last_accessed = CURRENT_TIMESTAMP
+                last_accessed = CURRENT_TIMESTAMP,
+                completed_at = CASE
+                    WHEN VALUES(completion_status) = 'COMPLETED'
+                         AND completed_at IS NULL
+                        THEN CURRENT_TIMESTAMP
+                    ELSE completed_at END
             """;
 
     private static final String FIND_PROGRESS = """
@@ -101,6 +107,20 @@ public class LearningResourceDAO {
         return count != null && count > 0;
     }
 
+    public Integer findSkillId(int resourceId) {
+        List<Integer> ids = jdbcTemplate.query("""
+                SELECT skill_id FROM learning_resources WHERE resource_id = ?
+                """, (rs, row) -> rs.getObject("skill_id", Integer.class), resourceId);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    public Integer findSubjectId(int resourceId) {
+        List<Integer> ids = jdbcTemplate.query("""
+                SELECT subject_id FROM learning_resources WHERE resource_id = ?
+                """, (rs, row) -> rs.getObject("subject_id", Integer.class), resourceId);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
     public ResourceProgressResponse saveProgress(
             long userId,
             int resourceId,
@@ -112,6 +132,7 @@ public class LearningResourceDAO {
                 userId,
                 resourceId,
                 isBookmarked,
+                completionStatus.name(),
                 completionStatus.name()
         );
 

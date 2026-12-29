@@ -1,6 +1,9 @@
 # Backend
 
-The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Production schema initialization and migrations are deliberately not automatic.
+The API uses Spring Boot, Spring JDBC, and the existing MySQL schema. Spring SQL
+script initialization is disabled (`spring.sql.init.mode=never`), and the
+repository has no automatic migration runner. Apply the SQL setup and migration
+scripts manually as described below.
 
 ## Requirements
 
@@ -13,24 +16,124 @@ put passwords, OAuth credentials, tokens, or private keys in the repository.
 
 ## Database setup and safety
 
-`database/database.sql` is the fresh-install schema and safe catalogue seed
-script for the `smart_engineering_roadmap` database. It creates missing tables
-with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds catalogue
-rows without replacing existing rows when a primary or unique key already
-exists. It includes the schema for `study_schedules`, provider identity, Gmail
-connection, auth session, and password reset token tables, and the current
-scheduling metadata columns: `roadmap_items.subject_id`,
-`roadmap_items.estimated_minutes`, `learning_resources.skill_id`, and
-`study_tasks.roadmap_item_id`. It does not seed user accounts or
-user-linked profile and roadmap records.
+`database/database.sql` is the fresh-install baseline schema and safe catalogue
+seed script for the `smart_engineering_roadmap` database. It creates missing
+tables with `CREATE TABLE IF NOT EXISTS`, does not drop tables, and seeds
+catalogue rows without replacing existing rows when a primary or unique key
+already exists. It includes the schema for `study_schedules`, provider
+identity, Gmail connection, auth session, password reset token, and
+`career_skills` tables, plus the scheduling metadata columns:
+`roadmap_items.subject_id`, `roadmap_items.estimated_minutes`,
+`learning_resources.skill_id`, and `study_tasks.roadmap_item_id`. It does not
+include the career-skill compatibility backfill from V12 or any AI tables from
+V13. It does not seed user accounts or user-linked profile and roadmap records.
 
 The root `backup.sql` and `backup2.sql` files are local database backups, are
 not needed for setup, and are excluded from Git. Keep any local backup private;
 never commit or upload it.
 
-The script does not alter a table that already exists, so it is safe to rerun for its table/seed setup but will not repair an older or partially migrated schema. Back up the database before any schema change. For a fresh database, create the schema first, then run `database/database.sql` against it.
+The script does not alter a table that already exists, so it will not repair an
+older or partially migrated schema. Do not use it as an upgrade script. Back up
+an existing database before any schema change.
 
-`V2__roadmap_scheduling_metadata.sql`, `V3__study_task_roadmap_item_link.sql`, and `V4__google_oauth_identities.sql` are one-time migrations for older schemas only. Before applying one, inspect the target columns, indexes, and foreign keys. Apply V2 only when all of its objects are absent, V3 only when `study_tasks.roadmap_item_id` and its related index/foreign key are absent, and V4 only when `password_hash` is non-nullable and `google_identities` does not exist. `V5__github_oauth_identities.sql` creates the GitHub identity table; `V6__gmail_connections.sql` creates the Gmail token table; `V7__google_identity_avatar.sql` adds the Google profile-image column. Apply each only when its objects are absent. If a migration is partially applied or any object already exists, do not run the whole file; reconcile the remaining objects individually after a backup. Never apply migrations automatically or reapply them to the supplied current schema.
+### Fresh installation (new MySQL 8.4 database)
+
+Use this path only for a new, empty database. Run these commands from the
+repository root, replacing `your_user` with the local MySQL account. The `-p`
+option prompts for the password.
+
+```powershell
+mysql -u your_user -p -e "CREATE DATABASE smart_engineering_roadmap CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+```
+
+```cmd
+cmd.exe /c "mysql -u your_user -p smart_engineering_roadmap < database\database.sql"
+cmd.exe /c "mysql -u your_user -p smart_engineering_roadmap < database\migrations\V12__career_skill_mappings.sql"
+cmd.exe /c "mysql -u your_user -p smart_engineering_roadmap < database\migrations\V13__ai_integration.sql"
+```
+
+Apply the three imports in that order:
+
+1. `database/database.sql` creates the current baseline, including the schema
+   changes represented by V2 through V11 and the `career_skills` table
+   structure.
+2. V12 runs after the catalogue seed data. It inserts compatibility mappings
+   only for careers that do not already have mappings; it does not replace
+   existing mappings.
+3. V13 creates the five AI tables. Its foreign keys require the baseline
+   `users`, `branch_semester_subjects`, `skills`, and `careers` tables.
+
+Do not run V2 through V11 after importing this baseline. Those files are
+conditional upgrades for older schemas, and several authentication migrations
+overlap. Do not import the baseline or apply these migration commands again
+after a successful fresh setup. The application does not apply these SQL files
+on startup.
+
+### AI data retention
+
+AI cache rows in `ai_generated_content` are valid only until `expires_at`;
+cache lookups already exclude expired rows. Shared cache entries default to a
+168-hour TTL and personalized entries to 6 hours. These TTLs are configurable
+within the bounds in `GeminiProperties`.
+
+The backend purges expired cache rows daily at 03:15 UTC. Each MySQL delete
+uses the existing `idx_ai_generated_content_expires` index and is limited to
+500 rows; one run processes at most 20 batches (10,000 rows). The expiration
+boundary is inclusive (`expires_at <= cutoff`). Each batch is an atomic delete,
+so a failure leaves later expired rows for the next run without changing
+unexpired cache entries.
+
+There is no age-based cleanup for `ai_conversations` or `ai_messages`.
+Conversation history remains until the user deletes a conversation, which
+cascades to its messages. `ai_quiz_attempts` are retained for quiz history.
+`ai_usage_logs` have no automatic expiry and are retained for billing and audit
+needs until a separate retention period is approved. These tables still follow
+their existing foreign-key cascades when a user is deleted. The AI rate limiter
+keeps its one-minute request window in memory; it is not persisted in the
+database.
+
+### Upgrading an existing database
+
+Do not import `database/database.sql` into an existing database. There is no
+migration-version table, so first take a verified backup and inspect the live
+schema with `SHOW CREATE TABLE`; choose migration steps based on the objects
+that are actually missing. Never run all migration files blindly or apply a
+whole file to a partially migrated schema.
+
+For a legacy schema, use prerequisite order and only the steps that are needed:
+
+1. Apply V2 before V3 when their respective scheduling columns, indexes, or
+   constraints are absent.
+2. For authentication, either apply the applicable incremental V4 through V8
+   steps after checking each prerequisite, or use V9 as the consolidated
+   authentication-schema repair. V9 overlaps V4 through V8; do not apply both
+   paths wholesale. V7 requires `google_identities` to exist.
+3. Apply V10 and V11 only when their tables are absent and their definitions
+   match the intended schema.
+4. Apply V12 after `careers` and `skills` exist and after verifying the
+   `career_skills` table shape. Its compatibility backfill does not fill gaps
+   for a career that already has any mapping.
+5. Apply V13 after its referenced baseline tables exist, and only if all five
+   AI tables are absent. `CREATE TABLE IF NOT EXISTS` does not repair a
+   partially created or mismatched table; stop and reconcile such a schema
+   instead.
+
+For a database already matching the current `database/database.sql` baseline,
+skip V2 through V11. Check whether the V12 mappings are already present and
+whether all V13 tables exist with the expected definitions before deciding
+whether either migration is still needed. Back up the selected database before
+applying any missing migration; do not apply changes to an unverified or shared
+database.
+
+The following older-schema migrations are one-time changes. Before applying
+one, inspect the target columns, indexes, and foreign keys. Apply V2 only when
+all of its objects are absent, V3 only when `study_tasks.roadmap_item_id` and
+its related index/foreign key are absent, and V4 only when `password_hash` is
+non-nullable and `google_identities` does not exist. V5 creates the GitHub
+identity table; V6 creates the Gmail token table; V7 adds the Google
+profile-image column. Apply each only when its objects are absent. If a
+migration is partially applied or any object already exists, do not run the
+whole file; reconcile only after a backup.
 
 `V9__ensure_authentication_schema.sql` is an idempotent auth-schema repair for
 existing databases. It ensures `users.password_hash` is nullable and ensures
@@ -103,11 +206,12 @@ from the repository root in Command Prompt:
 mysql -u roadmap_app -p smart_engineering_roadmap < database\migrations\V12__career_skill_mappings.sql
 ```
 
-For fresh installs, run V12 after `database/database.sql` to seed the
-compatibility mappings. New careers have no default mapping; an administrator
-must map at least one skill before students can generate a roadmap for that
-career. Roadmap generation reports this as a conflict with instructions to
-contact an administrator. Existing roadmaps and their items remain available.
+For fresh installs, the ordered procedure above applies V12 after
+`database/database.sql` to seed compatibility mappings. New careers have no
+default mapping; an administrator must map at least one skill before students
+can generate a roadmap for that career. Roadmap generation reports this as a
+conflict with instructions to contact an administrator. Existing roadmaps and
+their items remain available.
 
 Inspect the live schema with MySQL before deciding whether a legacy migration is
 needed:
@@ -116,18 +220,6 @@ needed:
 SHOW CREATE TABLE roadmap_items;
 SHOW CREATE TABLE learning_resources;
 SHOW CREATE TABLE study_tasks;
-```
-
-For a fresh database, create the schema from PowerShell, then import the SQL
-from Command Prompt (`cmd.exe`) at the repository root. Replace `your_user`
-with your local MySQL account:
-
-```powershell
-mysql -u your_user -p -e "CREATE DATABASE IF NOT EXISTS smart_engineering_roadmap CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
-```
-
-```cmd
-mysql -u your_user -p smart_engineering_roadmap < database\database.sql
 ```
 
 ## Running the application

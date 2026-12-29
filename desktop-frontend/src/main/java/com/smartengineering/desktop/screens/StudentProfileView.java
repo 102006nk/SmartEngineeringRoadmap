@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.DashboardApiService;
 import com.smartengineering.desktop.service.StudentProfileApiService;
 import com.smartengineering.desktop.service.StudentProfileApiService.ProfileRequest;
@@ -33,6 +34,8 @@ public class StudentProfileView {
 
     private final StudentProfileApiService apiService;
     private final DashboardApiService dashboardApi;
+    private final AiApiService aiApi;
+    private List<SubjectOption> loadedSubjects = List.of();
     private final AuthSession session;
     private final Runnable onProfileSaved;
     private final VBox root = new VBox(18);
@@ -74,6 +77,7 @@ public class StudentProfileView {
                 this.session
         );
         dashboardApi = new DashboardApiService(this.session);
+        aiApi = new AiApiService(this.session);
         this.onProfileSaved = Objects.requireNonNull(
                 onProfileSaved,
                 "onProfileSaved"
@@ -134,7 +138,11 @@ public class StudentProfileView {
         userBadge.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         userBadge.getStyleClass().add("profile-header-identity");
 
-        HBox header = new HBox(16, titleBlock, userBadge);
+        Button aiStudyToolsButton = new Button("AI Study Tools");
+        aiStudyToolsButton.getStyleClass().add("secondary-button");
+        aiStudyToolsButton.setOnAction(event ->
+                AiFeatureDialogs.showSubjectStudyToolsDialog(root, aiApi, loadedSubjects));
+        HBox header = new HBox(16, titleBlock, aiStudyToolsButton, userBadge);
         header.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         header.getStyleClass().add("profile-page-header");
         return header;
@@ -439,6 +447,7 @@ public class StudentProfileView {
                         coursesValue.setText(hasSavedProfile ? "0" : "—");
                         return;
                     }
+                    loadedSubjects = subjects;
                     coursesValue.setText(hasSavedProfile
                             ? String.valueOf(subjects.size())
                             : "—");

@@ -232,23 +232,37 @@ class AdminManagementModuleViewTest {
             onFx(() -> {
                 Platform.runLater(() -> {
                     DialogPane dialog = openDialog(stage);
-                    ListView<?> associated = (ListView<?>) dialog.lookup(
-                            "#admin-career-skills-list"
-                    );
-                    associated.getSelectionModel().select(0);
-                    ((Button) dialog.lookup(
-                            "#admin-career-skill-remove"
-                    )).fire();
-                    ComboBox<?> available = (ComboBox<?>) dialog.lookup(
-                            "#admin-career-skill-choice"
-                    );
-                    available.getSelectionModel().select(1);
-                    ((Button) dialog.lookup(
-                            "#admin-career-skill-add"
-                    )).fire();
-                    ((Button) dialog.lookup(
+                    Button save = (Button) dialog.lookup(
                             "#admin-career-skill-save"
-                    )).fire();
+                    );
+                    Runnable updateMapping = () -> {
+                        ListView<?> associated = (ListView<?>) dialog.lookup(
+                                "#admin-career-skills-list"
+                        );
+                        associated.getSelectionModel().select(0);
+                        ((Button) dialog.lookup(
+                                "#admin-career-skill-remove"
+                        )).fire();
+                        ComboBox<?> available = (ComboBox<?>) dialog.lookup(
+                                "#admin-career-skill-choice"
+                        );
+                        available.getSelectionModel().select(1);
+                        ((Button) dialog.lookup(
+                                "#admin-career-skill-add"
+                        )).fire();
+                        save.fire();
+                    };
+                    if (save.isDisabled()) {
+                        save.disableProperty().addListener(
+                                (observable, wasDisabled, isDisabled) -> {
+                                    if (wasDisabled && !isDisabled) {
+                                        updateMapping.run();
+                                    }
+                                }
+                        );
+                    } else {
+                        updateMapping.run();
+                    }
                 });
                 manage.fire();
                 return null;

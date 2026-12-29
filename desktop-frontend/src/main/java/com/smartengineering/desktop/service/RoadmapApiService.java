@@ -18,9 +18,19 @@ import java.util.concurrent.CompletionException;
 
 public class RoadmapApiService {
 
-    private static final String BASE_URL =
-            "http://localhost:8080/api/roadmaps/user/";
+    private static final URI USER_ROADMAPS_URI =
+            BackendApiConfiguration.apiEndpointUri("roadmaps/user/");
+    private static final URI ROADMAPS_URI =
+            BackendApiConfiguration.apiEndpointUri("roadmaps");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "roadmaps/user/");
+    }
+
+    static URI generateRoadmapUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "roadmaps");
+    }
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -36,7 +46,7 @@ public class RoadmapApiService {
 
     public CompletableFuture<List<Roadmap>> getRoadmaps() {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + session.userId()))
+                .uri(URI.create(USER_ROADMAPS_URI.toString() + session.userId()))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header(
@@ -90,7 +100,7 @@ public class RoadmapApiService {
 
         String requestBody = "{\"careerId\":" + careerId + "}";
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create("http://localhost:8080/api/roadmaps"))
+                .uri(ROADMAPS_URI)
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")

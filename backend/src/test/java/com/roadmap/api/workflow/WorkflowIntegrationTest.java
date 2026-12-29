@@ -126,7 +126,7 @@ class WorkflowIntegrationTest {
             assertTrue(item.get("estimatedMinutes").asInt() > 0);
             expectedTaskCount += (item.get("estimatedMinutes").asInt() + 44) / 45;
         }
-        assertEquals(List.of(10, 3, 2, 15, 30), items.findValues("skillId").stream()
+        assertEquals(List.of(10, 15, 30, 3, 2), items.findValues("skillId").stream()
                 .map(JsonNode::asInt).toList());
         int inProgressItemId = itemIds.get(0);
         mockMvc.perform(put("/api/roadmap-items/" + inProgressItemId

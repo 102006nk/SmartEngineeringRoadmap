@@ -6,7 +6,6 @@ import com.smartengineering.desktop.model.AuthSession;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -17,7 +16,6 @@ import java.util.concurrent.CompletionException;
 
 public class AuthenticationApiService {
 
-    private static final String BASE_URL = "http://localhost:8080/api/auth";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
     private final HttpClient httpClient;
@@ -46,35 +44,11 @@ public class AuthenticationApiService {
     }
 
     static URI baseUriFor(String apiUrl) {
-        if (apiUrl == null || apiUrl.isBlank()) {
-            return URI.create(BASE_URL);
-        }
-
-        String normalized = apiUrl.trim();
-        while (normalized.endsWith("/")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
-        try {
-            URI serverUri = new URI(normalized);
-            if (!("http".equalsIgnoreCase(serverUri.getScheme())
-                    || "https".equalsIgnoreCase(serverUri.getScheme()))
-                    || serverUri.getHost() == null
-                    || serverUri.getRawUserInfo() != null
-                    || serverUri.getRawQuery() != null
-                    || serverUri.getRawFragment() != null) {
-                throw new IllegalArgumentException(
-                        "ROADMAP_API_URL must be an HTTP(S) backend URL.");
-            }
-            return URI.create(normalized + "/api/auth");
-        } catch (URISyntaxException exception) {
-            throw new IllegalArgumentException(
-                    "ROADMAP_API_URL must be a valid HTTP(S) backend URL.",
-                    exception);
-        }
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "auth");
     }
 
     private static URI defaultBaseUri() {
-        return baseUriFor(System.getenv("ROADMAP_API_URL"));
+        return BackendApiConfiguration.apiEndpointUri("auth");
     }
 
     public CompletableFuture<AuthSession> login(

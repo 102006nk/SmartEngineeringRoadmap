@@ -20,8 +20,12 @@ import java.util.concurrent.CompletionException;
 
 public class StudyTaskApiService {
 
-    private static final String BASE_URL = "http://localhost:8080/api";
+    private static final URI BASE_URI = BackendApiConfiguration.apiRootUri();
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiRootUri(apiUrl);
+    }
 
     private final AuthSession session;
     private final HttpClient httpClient;
@@ -120,7 +124,7 @@ public class StudyTaskApiService {
 
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + path))
+                .uri(URI.create(BASE_URI + path))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")

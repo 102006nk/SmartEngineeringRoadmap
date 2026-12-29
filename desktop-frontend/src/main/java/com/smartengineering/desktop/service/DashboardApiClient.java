@@ -13,8 +13,12 @@ import java.time.Duration;
 
 public class DashboardApiClient {
 
-    private static final String BASE_URL =
-            "http://localhost:8080/api/dashboard";
+    private static final URI BASE_URI =
+            BackendApiConfiguration.apiEndpointUri("dashboard");
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "dashboard");
+    }
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -34,7 +38,7 @@ public class DashboardApiClient {
     public DashboardSummaryResponse getDashboardSummary()
             throws IOException, InterruptedException {
 
-        String url = BASE_URL + "/" + session.userId();
+        String url = BASE_URI + "/" + session.userId();
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))

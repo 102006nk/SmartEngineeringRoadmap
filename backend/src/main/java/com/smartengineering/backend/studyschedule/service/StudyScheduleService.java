@@ -4,6 +4,7 @@ import com.smartengineering.backend.studyschedule.dao.StudyScheduleDAO;
 import com.smartengineering.backend.studyschedule.model.StudySchedule;
 import com.smartengineering.backend.studyschedule.model.StudyScheduleRequest;
 import com.smartengineering.backend.studyschedule.model.StudyScheduleStatus;
+import com.smartengineering.backend.tracking.ActivityHistoryService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,9 +18,13 @@ import java.util.List;
 public class StudyScheduleService {
 
     private final StudyScheduleDAO studyScheduleDAO;
+    private final ActivityHistoryService activityHistoryService;
 
-    public StudyScheduleService(StudyScheduleDAO studyScheduleDAO) {
+    public StudyScheduleService(
+            StudyScheduleDAO studyScheduleDAO,
+            ActivityHistoryService activityHistoryService) {
         this.studyScheduleDAO = studyScheduleDAO;
+        this.activityHistoryService = activityHistoryService;
     }
 
     public List<StudySchedule> getSchedules(long userId) {
@@ -63,8 +68,12 @@ public class StudyScheduleService {
         requireUser(userId);
         requirePositiveId(scheduleId, "scheduleId");
         requireSchedule(userId, scheduleId);
-        return studyScheduleDAO.updateStatus(userId, scheduleId, status)
+        StudySchedule updated = studyScheduleDAO.updateStatus(userId, scheduleId, status)
                 .orElseThrow(this::scheduleNotFound);
+        if (status == StudyScheduleStatus.COMPLETED) {
+            activityHistoryService.recordScheduleCompletion(userId, scheduleId);
+        }
+        return updated;
     }
 
     public void delete(long userId, long scheduleId) {

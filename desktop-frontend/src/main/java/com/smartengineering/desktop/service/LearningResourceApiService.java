@@ -18,8 +18,13 @@ import java.util.concurrent.CompletionException;
 
 public class LearningResourceApiService {
 
-    private static final String BASE_URL = "http://localhost:8080/api/resources";
+    private static final URI BASE_URI =
+            BackendApiConfiguration.apiEndpointUri("resources");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "resources");
+    }
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -103,7 +108,7 @@ public class LearningResourceApiService {
 
     private HttpRequest.Builder requestBuilder(String path) {
         return HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + path))
+                .uri(URI.create(BASE_URI + path))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")

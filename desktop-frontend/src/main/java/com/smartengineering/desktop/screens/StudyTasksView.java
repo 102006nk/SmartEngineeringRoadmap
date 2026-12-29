@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.StudyTaskApiService;
 import com.smartengineering.desktop.service.StudyTaskApiService.StudyTask;
 
@@ -49,6 +50,7 @@ public class StudyTasksView {
     );
 
     private final StudyTaskApiService apiService;
+    private final AiApiService aiApi;
     private final Runnable onTasksChanged;
     private final BorderPane root = new BorderPane();
     private final TableView<StudyTask> taskTable = new TableView<>();
@@ -67,6 +69,7 @@ public class StudyTasksView {
         apiService = new StudyTaskApiService(
                 Objects.requireNonNull(session, "session")
         );
+        aiApi = new AiApiService(session);
         this.onTasksChanged = Objects.requireNonNull(
                 onTasksChanged,
                 "onTasksChanged"
@@ -120,10 +123,15 @@ public class StudyTasksView {
                 "study-task-refresh-button"
         );
         refreshButton.setOnAction(event -> loadTasks());
+        Button aiStudyPlanButton = new Button("AI Study Plan");
+        aiStudyPlanButton.getStyleClass().add("secondary-button");
+        aiStudyPlanButton.setOnAction(event ->
+                AiFeatureDialogs.showStudyPlanDialog(root, aiApi));
         HBox tableHeader = new HBox(
                 12,
                 tableHeading,
                 statusLabel,
+                aiStudyPlanButton,
                 refreshButton
         );
         tableHeader.setAlignment(Pos.CENTER_LEFT);

@@ -107,8 +107,16 @@ public class StudyTaskDAO {
 
     public boolean updateStatus(int taskId, int userId, String status) {
         return jdbcTemplate.update(
-                "UPDATE study_tasks SET status = ? WHERE task_id = ? AND user_id = ?",
-                status, taskId, userId) == 1;
+                """
+                UPDATE study_tasks
+                SET status = ?,
+                    completed_at = CASE
+                        WHEN ? = 'COMPLETED' AND completed_at IS NULL
+                            THEN CURRENT_TIMESTAMP
+                        ELSE completed_at END
+                WHERE task_id = ? AND user_id = ?
+                """,
+                status, status, taskId, userId) == 1;
     }
 
     public Integer findRoadmapItemId(int taskId, int userId) {
@@ -122,6 +130,16 @@ public class StudyTaskDAO {
                 WHERE st.task_id = ? AND st.user_id = ? AND st.roadmap_item_id IS NOT NULL
                 """, (rs, rowNum) -> rs.getInt("roadmap_item_id"), taskId, userId);
         return itemIds.isEmpty() ? null : itemIds.get(0);
+    }
+
+    public Integer findSkillIdForRoadmapItem(Integer roadmapItemId) {
+        if (roadmapItemId == null) {
+            return null;
+        }
+        List<Integer> ids = jdbcTemplate.query("""
+                SELECT skill_id FROM roadmap_items WHERE item_id = ?
+                """, (rs, row) -> rs.getObject("skill_id", Integer.class), roadmapItemId);
+        return ids.isEmpty() ? null : ids.get(0);
     }
 
     public void synchronizeRoadmapItemStatus(int roadmapItemId, int userId) {

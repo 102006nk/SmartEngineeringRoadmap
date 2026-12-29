@@ -5,7 +5,10 @@ import com.smartengineering.desktop.model.LearningResource;
 import com.smartengineering.desktop.screens.LearningResourcesSupport.Category;
 import com.smartengineering.desktop.screens.LearningResourcesSupport.SortOrder;
 import com.smartengineering.desktop.screens.LearningResourcesSupport.SummaryCounts;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.LearningResourceApiService;
+import com.smartengineering.desktop.service.StudentProfileApiService;
+import com.smartengineering.desktop.service.StudentProfileApiService.SubjectOption;
 
 import java.awt.Desktop;
 import java.io.IOException;
@@ -18,6 +21,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -37,9 +43,13 @@ import javafx.scene.layout.VBox;
 
 public class LearningResourcesView {
 
+    private static final Logger LOGGER =
+            Logger.getLogger(LearningResourcesView.class.getName());
     private static final int FEATURED_RESOURCE_LIMIT = 3;
 
     private final LearningResourceApiService apiService;
+    private final AiApiService aiApi;
+    private final StudentProfileApiService studentProfileApi;
     private final Runnable onProgressChanged;
     private final BorderPane root;
     private final VBox browseView;
@@ -79,6 +89,8 @@ public class LearningResourcesView {
 
     public LearningResourcesView(AuthSession session, Runnable onProgressChanged) {
         apiService = new LearningResourceApiService(session);
+        aiApi = new AiApiService(session);
+        studentProfileApi = new StudentProfileApiService(session);
         this.onProgressChanged = java.util.Objects.requireNonNull(
                 onProgressChanged,
                 "onProgressChanged"
@@ -146,7 +158,11 @@ public class LearningResourcesView {
         description.setWrapText(true);
         description.getStyleClass().add("page-subtitle");
         VBox pageTitle = new VBox(5, heading, description);
-        HBox pageHeader = new HBox(20, pageTitle, refreshButton);
+        Button aiResourcesButton = new Button("AI Resource Suggestions");
+        aiResourcesButton.getStyleClass().add("secondary-button");
+        aiResourcesButton.setOnAction(event ->
+                showResourceSuggestions(aiResourcesButton));
+        HBox pageHeader = new HBox(12, pageTitle, aiResourcesButton, refreshButton);
         pageHeader.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(pageTitle, Priority.ALWAYS);
 
@@ -197,6 +213,40 @@ public class LearningResourcesView {
                 statusRow,
                 resourceScrollPane
         );
+    }
+
+    private void showResourceSuggestions(Button button) {
+        button.setDisable(true);
+        studentProfileApi.getProfile()
+                .thenCompose(profile -> profile == null
+                        || profile.branchId() <= 0
+                        || profile.semesterId() <= 0
+                        ? CompletableFuture.<List<SubjectOption>>completedFuture(List.of())
+                        : studentProfileApi.getSubjects(
+                                profile.branchId(),
+                                profile.semesterId()
+                        ))
+                .whenComplete((subjects, error) -> Platform.runLater(() -> {
+                    button.setDisable(false);
+                    List<SubjectOption> availableSubjects = subjects == null
+                            ? List.of()
+                            : subjects;
+                    String subjectMessage = error == null
+                            ? availableSubjects.isEmpty()
+                                    ? "No subjects are configured for your profile. "
+                                            + "You can still search by topic."
+                                    : ""
+                            : "Could not load your subjects: "
+                                    + AiApiService.userMessage(error)
+                                    + " You can still search by topic.";
+                    AiFeatureDialogs.showResourceSuggestionsDialog(
+                            root,
+                            aiApi,
+                            searchField.getText(),
+                            availableSubjects,
+                            subjectMessage
+                    );
+                }));
     }
 
     private FlowPane buildLearningBanner() {
@@ -654,37 +704,60 @@ public class LearningResourcesView {
             CompletionStatus completionStatus,
             String successMessage,
             String failureMessage) {
-
         if (selectedResource == null) {
             return;
         }
 
-        LearningResource resourceBeingUpdated = selectedResource;
-        setProgressControlsDisabled(true);
-        detailsStatusLabel.setText("Saving progress...");
-        setDetailStatusStyle(false);
+        saveProgress(
+                selectedResource,
+                isBookmarked,
+                completionStatus,
+                successMessage,
+                failureMessage
+        );
+    }
+
+    private void saveProgress(
+            LearningResource resourceBeingUpdated,
+            boolean isBookmarked,
+            CompletionStatus completionStatus,
+            String successMessage,
+            String failureMessage) {
+        if (isSelectedResource(resourceBeingUpdated)) {
+            setProgressControlsDisabled(true);
+            detailsStatusLabel.setText("Saving progress...");
+            setDetailStatusStyle(false);
+        }
 
         apiService.updateProgress(
                 resourceBeingUpdated.resourceId(),
                 isBookmarked,
                 completionStatus.name()
         ).whenComplete((progress, error) -> Platform.runLater(() -> {
-            setProgressControlsDisabled(false);
+            boolean isStillSelected = isSelectedResource(resourceBeingUpdated);
+            if (isStillSelected) {
+                setProgressControlsDisabled(false);
+            }
 
             if (error != null) {
-                detailsStatusLabel.setText(
-                        failureMessage + " " + errorMessage(error)
-                );
-                setDetailStatusStyle(true);
-                error.printStackTrace();
+                if (isStillSelected) {
+                    detailsStatusLabel.setText(
+                            failureMessage + " " + errorMessage(error)
+                    );
+                    setDetailStatusStyle(true);
+                }
+                LOGGER.log(Level.WARNING,
+                        "Could not save learning resource progress.", error);
                 return;
             }
             if (progress == null) {
-                detailsStatusLabel.setText(
-                        failureMessage +
-                                " The server returned no progress data."
-                );
-                setDetailStatusStyle(true);
+                if (isStillSelected) {
+                    detailsStatusLabel.setText(
+                            failureMessage +
+                                    " The server returned no progress data."
+                    );
+                    setDetailStatusStyle(true);
+                }
                 return;
             }
 
@@ -695,20 +768,22 @@ public class LearningResourcesView {
             );
             replaceResource(updatedResource);
 
-            bookmarkButton.setText(
-                    updatedResource.isBookmarked()
-                            ? "Remove bookmark"
-                            : "Bookmark"
-            );
-            completionStatusFilter.setValue(
-                    CompletionStatus.fromValue(updatedResource.completionStatus())
-            );
-            lastAccessedLabel.setText(
-                    "Last accessed: " +
-                            displayOr(updatedResource.lastAccessed(), "Never")
-            );
-            detailsStatusLabel.setText(successMessage);
-            setDetailStatusStyle(false);
+            if (isStillSelected) {
+                bookmarkButton.setText(
+                        updatedResource.isBookmarked()
+                                ? "Remove bookmark"
+                                : "Bookmark"
+                );
+                completionStatusFilter.setValue(
+                        CompletionStatus.fromValue(updatedResource.completionStatus())
+                );
+                lastAccessedLabel.setText(
+                        "Last accessed: " +
+                                displayOr(updatedResource.lastAccessed(), "Never")
+                );
+                detailsStatusLabel.setText(successMessage);
+                setDetailStatusStyle(false);
+            }
             renderResources();
             onProgressChanged.run();
         }));
@@ -768,9 +843,11 @@ public class LearningResourcesView {
             return;
         }
 
+        LearningResource resourceBeingOpened = selectedResource;
+        CompletionStatus completionStatus = selectedCompletionStatus();
         URI resourceUri;
         try {
-            resourceUri = validatedWebUri(selectedResource.resourceUrl());
+            resourceUri = validatedWebUri(resourceBeingOpened.resourceUrl());
         } catch (IllegalArgumentException exception) {
             detailsStatusLabel.setText(exception.getMessage());
             setDetailStatusStyle(true);
@@ -789,7 +866,7 @@ public class LearningResourcesView {
         detailsStatusLabel.setText("Opening resource in your browser...");
         setDetailStatusStyle(false);
 
-        CompletableFuture.runAsync(() -> {
+        CompletableFuture<Void> browserOpening = CompletableFuture.runAsync(() -> {
             try {
                 Desktop desktop = Desktop.getDesktop();
                 if (!desktop.isSupported(Desktop.Action.BROWSE)) {
@@ -801,25 +878,49 @@ public class LearningResourcesView {
             } catch (IOException | UnsupportedOperationException exception) {
                 throw new CompletionException(exception);
             }
-        }).whenComplete((unused, error) -> Platform.runLater(() -> {
-            setProgressControlsDisabled(false);
+        });
+        afterSuccessfulBrowserOpen(
+                browserOpening,
+                resourceBeingOpened,
+                openedResource -> Platform.runLater(() -> saveProgress(
+                        openedResource,
+                        openedResource.isBookmarked(),
+                        completionStatus,
+                        "Resource opened; last accessed time updated.",
+                        "Resource opened, but last accessed time could not be saved."
+                )),
+                error -> Platform.runLater(() -> {
+                    if (isSelectedResource(resourceBeingOpened)) {
+                        setProgressControlsDisabled(false);
+                        detailsStatusLabel.setText(
+                                "Could not open the resource URL: "
+                                        + errorMessage(error)
+                        );
+                        setDetailStatusStyle(true);
+                    }
+                    LOGGER.log(Level.WARNING,
+                            "Could not open learning resource in browser.", error);
+                })
+        );
+    }
 
-            if (error != null) {
-                detailsStatusLabel.setText(
-                        "Could not open the resource URL: " + errorMessage(error)
-                );
-                setDetailStatusStyle(true);
-                error.printStackTrace();
-                return;
+    static void afterSuccessfulBrowserOpen(
+            CompletableFuture<?> browserOpening,
+            LearningResource resourceBeingOpened,
+            Consumer<LearningResource> onSuccess,
+            Consumer<Throwable> onFailure) {
+        browserOpening.whenComplete((unused, error) -> {
+            if (error == null) {
+                onSuccess.accept(resourceBeingOpened);
+            } else {
+                onFailure.accept(error);
             }
+        });
+    }
 
-            saveProgress(
-                    selectedResource.isBookmarked(),
-                    selectedCompletionStatus(),
-                    "Resource opened; last accessed time updated.",
-                    "Resource opened, but last accessed time could not be saved."
-            );
-        }));
+    private boolean isSelectedResource(LearningResource resource) {
+        return selectedResource != null
+                && selectedResource.resourceId() == resource.resourceId();
     }
 
     private URI validatedWebUri(String url) {

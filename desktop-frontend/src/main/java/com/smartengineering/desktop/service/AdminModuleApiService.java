@@ -31,10 +31,12 @@ public class AdminModuleApiService {
                 HttpClient.newBuilder()
                         .connectTimeout(Duration.ofSeconds(10))
                         .build(),
-                AuthenticationApiService.baseUriFor(
-                        System.getenv("ROADMAP_API_URL")
-                ).resolve("admin/")
+                BackendApiConfiguration.apiEndpointUri("admin/")
         );
+    }
+
+    static URI baseUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "admin/");
     }
 
     AdminModuleApiService(

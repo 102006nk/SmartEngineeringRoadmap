@@ -79,7 +79,33 @@ public class StudentProfileApiService {
                     request.careerGoal(),
                     request.dailyStudyHours());
         }
+        matchExistingSkills(userId, request.existingSkills());
         return getCurrentProfile();
+    }
+
+    private void matchExistingSkills(int userId, String existingSkills) {
+        if (existingSkills == null || existingSkills.isBlank()) {
+            return;
+        }
+        List<String> names = java.util.Arrays.stream(existingSkills.split("[,;|\\r\\n]+"))
+                .map(String::trim)
+                .filter(value -> !value.isBlank())
+                .toList();
+        jdbcTemplate.query("""
+                SELECT skill_id, skill_name FROM skills
+                """, (rs, row) -> new SkillName(
+                        rs.getInt("skill_id"), rs.getString("skill_name")))
+                .stream()
+                .filter(skill -> names.stream().anyMatch(name ->
+                        name.equalsIgnoreCase(skill.name().trim())))
+                .forEach(skill -> jdbcTemplate.update("""
+                        INSERT IGNORE INTO student_skills
+                            (user_id, skill_id, proficiency, learning_status)
+                        VALUES (?, ?, 'BEGINNER', 'NOT_STARTED')
+                        """, userId, skill.id()));
+    }
+
+    private record SkillName(int id, String name) {
     }
 
     private void requireReference(String table, String keyColumn, int id) {

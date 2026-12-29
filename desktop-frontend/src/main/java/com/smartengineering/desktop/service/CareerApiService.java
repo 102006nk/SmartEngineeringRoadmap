@@ -17,8 +17,12 @@ import java.util.concurrent.CompletionException;
 public class CareerApiService {
 
     private static final URI CAREERS_URI =
-            URI.create("http://localhost:8080/api/careers");
+            BackendApiConfiguration.apiEndpointUri("careers");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+    static URI careersUriFor(String apiUrl) {
+        return BackendApiConfiguration.apiEndpointUri(apiUrl, "careers");
+    }
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;

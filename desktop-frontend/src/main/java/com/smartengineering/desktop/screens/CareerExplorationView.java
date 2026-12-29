@@ -2,6 +2,7 @@ package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.Career;
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.service.AiApiService;
 import com.smartengineering.desktop.service.CareerApiService;
 import com.smartengineering.desktop.service.CareerApiService.RequiredSkill;
 import com.smartengineering.desktop.service.RoadmapApiService;
@@ -41,6 +42,7 @@ public class CareerExplorationView {
     private static final int CAREER_PAGE_SIZE = 12;
     private final CareerApiService apiService;
     private final RoadmapApiService roadmapApiService;
+    private final AiApiService aiApi;
     private final BorderPane root;
     private final VBox browseView;
     private final ScrollPane browseScrollPane;
@@ -91,6 +93,7 @@ public class CareerExplorationView {
     public CareerExplorationView(AuthSession session) {
         apiService = new CareerApiService();
         roadmapApiService = new RoadmapApiService(session);
+        aiApi = new AiApiService(session);
         root = new BorderPane();
         root.getStyleClass().add("screen-root");
 
@@ -781,6 +784,18 @@ public class CareerExplorationView {
         generateRoadmapButton.setOnAction(
                 event -> generateRoadmap(career)
         );
+        Button aiGuidanceButton = new Button("AI Career Guidance");
+        aiGuidanceButton.getStyleClass().add("secondary-button");
+        aiGuidanceButton.setOnAction(event ->
+                AiFeatureDialogs.showCareerGuidanceDialog(
+                        root, aiApi, career.careerId(), career.careerName()));
+        Button aiSkillRecsButton = new Button("AI Skill Recommendations");
+        aiSkillRecsButton.getStyleClass().add("secondary-button");
+        aiSkillRecsButton.setOnAction(event ->
+                AiFeatureDialogs.showSkillRecommendationsDialog(
+                        root, aiApi, career.careerId(), career.careerName()));
+        HBox actionButtons = new HBox(10,
+                generateRoadmapButton, aiGuidanceButton, aiSkillRecsButton);
         details.getChildren().addAll(
                 backButton,
                 heading,
@@ -789,7 +804,7 @@ public class CareerExplorationView {
                 detailsStatus,
                 refreshSkillsButton,
                 requiredSkillList,
-                generateRoadmapButton
+                actionButtons
         );
 
         ScrollPane detailsScrollPane = new ScrollPane(details);

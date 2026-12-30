@@ -2,6 +2,7 @@ package com.smartengineering.desktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.smartengineering.desktop.model.AuthSession;
+import com.smartengineering.desktop.model.SkillNavigationContext;
 import com.smartengineering.desktop.model.LearningResource;
 import com.smartengineering.desktop.model.Roadmap;
 import com.smartengineering.desktop.model.StudySchedule;
@@ -33,9 +34,12 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
@@ -46,7 +50,10 @@ import javafx.scene.layout.VBox;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.RowConstraints;
+import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.paint.Color;
 
 import java.net.URI;
 import java.time.LocalDate;
@@ -82,6 +89,12 @@ public class DashboardView {
     private final Runnable onLogout;
     private final SidebarNavigation sidebarNavigation;
     private final ScrollPane dashboardContent;
+    private GridPane dashboardLayout;
+    private VBox dashboardRoadmapPanel;
+    private VBox dashboardAssistantPanel;
+    private VBox dashboardWeeklyPanel;
+    private VBox dashboardContinuePanel;
+    private VBox dashboardUpcomingPanel;
     private SettingsView settingsView;
     private SidebarNavigation.Screen currentScreen =
             SidebarNavigation.Screen.DASHBOARD;
@@ -166,6 +179,15 @@ public class DashboardView {
         dashboardContent = createDashboardContent();
         workspace.setCenter(dashboardContent);
         root.setCenter(workspace);
+        root.sceneProperty().addListener((observable, oldScene, newScene) -> {
+            if (newScene != null) {
+                newScene.widthProperty().addListener(
+                        (widthObserver, oldWidth, newWidth) ->
+                                applyDashboardResponsive(newWidth.doubleValue())
+                );
+                applyDashboardResponsive(newScene.getWidth());
+            }
+        });
 
         loadDashboard();
         loadGmailStatus();
@@ -177,6 +199,12 @@ public class DashboardView {
     }
 
     private void navigateTo(SidebarNavigation.Screen screen) {
+        navigateTo(screen, null);
+    }
+
+    private void navigateTo(
+            SidebarNavigation.Screen screen,
+            SkillNavigationContext skillContext) {
         if (screen == SidebarNavigation.Screen.SETTINGS
                 && currentScreen == SidebarNavigation.Screen.SETTINGS) {
             sidebarNavigation.selectScreen(screen);
@@ -206,7 +234,9 @@ public class DashboardView {
             case STUDENT_PROFILE:
                 content = new StudentProfileView(
                         session,
-                        this::loadDashboard
+                        this::loadDashboard,
+                        () -> navigateTo(SidebarNavigation.Screen.SETTINGS),
+                        this::handleLogout
                 ).getView();
                 break;
             case CAREER_EXPLORATION:
@@ -217,7 +247,12 @@ public class DashboardView {
                         session,
                         () -> navigateTo(
                                 SidebarNavigation.Screen.CAREER_EXPLORATION
-                        )
+                        ),
+                        context -> navigateTo(
+                                SidebarNavigation.Screen.LEARNING_RESOURCES,
+                                context
+                        ),
+                        this::handleExpiredSession
                 ).getView();
                 break;
             case STUDY_TASKS:
@@ -229,13 +264,21 @@ public class DashboardView {
             case LEARNING_RESOURCES:
                 content = new LearningResourcesView(
                         session,
-                        this::loadDashboard
+                        this::loadDashboard,
+                        skillContext,
+                        this::handleExpiredSession
                 ).getView();
                 break;
             case STUDY_SCHEDULE:
                 content = new StudyScheduleView(
                         session,
-                        this::loadDashboard
+                        this::loadDashboard,
+                        () -> navigateTo(
+                                SidebarNavigation.Screen.LEARNING_ROADMAP
+                        ),
+                        () -> navigateTo(
+                                SidebarNavigation.Screen.MY_PROGRESS
+                        )
                 ).getView();
                 break;
             case MY_PROGRESS:
@@ -271,23 +314,94 @@ public class DashboardView {
         onLogout.run();
     }
 
+    private void handleExpiredSession() {
+        onLogout.run();
+    }
+
     private HBox createTopbar() {
         Label title = new Label("Welcome back, " + displayOr(session.name(), "Student") + "!");
+        title.setWrapText(true);
         title.getStyleClass().add("welcome-title");
         Label subtitle = new Label("Here's your learning progress at a glance.");
         subtitle.getStyleClass().add("welcome-subtitle");
         VBox heading = new VBox(4, title, subtitle);
+        heading.setMinWidth(0);
         heading.getStyleClass().add("dashboard-heading");
         HBox user = createUserBadge();
-        Button aiAssistantButton = new Button("AI Study Assistant");
-        aiAssistantButton.getStyleClass().add("secondary-button");
+        Button notificationButton = new Button("🔔");
+        notificationButton.getStyleClass().add("notification-button");
+        notificationButton.setOnAction(event ->
+                showNotificationMenu(notificationButton));
+        Button aiAssistantButton = new Button("Ask AI");
+        aiAssistantButton.getStyleClass().add("topbar-ai-button");
         aiAssistantButton.setOnAction(event ->
-                AiFeatureDialogs.showAssistantDialog(root, aiApi));
-        HBox topbar = new HBox(18, heading, aiAssistantButton, user);
+                AiFeatureDialogs.showAssistantDialog(
+                        root,
+                        aiApi,
+                        null,
+                        session.name()
+                ));
+        StackPane robot = createRobotIllustration();
+        Label assistantGreeting = new Label(
+                "Hello " + displayOr(session.name(), "Student") + "!"
+        );
+        assistantGreeting.getStyleClass().add("topbar-ai-title");
+        Label assistantPrompt = new Label("Need help finding resources?");
+        assistantPrompt.setWrapText(true);
+        assistantPrompt.getStyleClass().add("topbar-ai-copy");
+        VBox assistantText = new VBox(3, assistantGreeting, assistantPrompt);
+        HBox aiAssistantCard = new HBox(9, robot, assistantText, aiAssistantButton);
+        aiAssistantCard.getStyleClass().add("topbar-ai-card");
+        aiAssistantCard.setAlignment(Pos.CENTER_LEFT);
+        aiAssistantCard.setMinWidth(0);
+        assistantText.setMinWidth(0);
+        HBox.setHgrow(assistantText, Priority.ALWAYS);
+        Label notificationBadge = new Label("2");
+        notificationBadge.getStyleClass().add("notification-badge");
+        StackPane notificationStack = new StackPane(
+                notificationButton,
+                notificationBadge
+        );
+        StackPane.setAlignment(notificationBadge, Pos.TOP_RIGHT);
+        HBox topbar = new HBox(14, heading, aiAssistantCard,
+                notificationStack, user);
         topbar.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(heading, Priority.ALWAYS);
         topbar.getStyleClass().add("topbar");
         return topbar;
+    }
+
+    private StackPane createRobotIllustration() {
+        StackPane icon = new StackPane();
+        icon.getStyleClass().add("topbar-ai-icon");
+        icon.setAccessibleText("Friendly robot AI assistant");
+
+        Circle antennaTip = new Circle(3, Color.web("#F5A957"));
+        Rectangle antennaStem = new Rectangle(2, 6, Color.web("#7755D8"));
+        VBox antenna = new VBox(-1, antennaTip, antennaStem);
+        antenna.setAlignment(Pos.CENTER);
+
+        Rectangle headShape = new Rectangle(28, 22, Color.web("#8059DD"));
+        headShape.setArcWidth(9);
+        headShape.setArcHeight(9);
+        Circle leftEye = new Circle(2, Color.WHITE);
+        Circle rightEye = new Circle(2, Color.WHITE);
+        HBox eyes = new HBox(6, leftEye, rightEye);
+        eyes.setAlignment(Pos.CENTER);
+        Rectangle smile = new Rectangle(8, 2, Color.web("#CFF6EE"));
+        smile.setArcWidth(2);
+        smile.setArcHeight(2);
+        VBox face = new VBox(3, eyes, smile);
+        face.setAlignment(Pos.CENTER);
+        StackPane head = new StackPane(headShape, face);
+
+        Rectangle bodyShape = new Rectangle(19, 8, Color.web("#5BC9B5"));
+        bodyShape.setArcWidth(5);
+        bodyShape.setArcHeight(5);
+        VBox robot = new VBox(-1, antenna, head, bodyShape);
+        robot.setAlignment(Pos.CENTER);
+        icon.getChildren().add(robot);
+        return icon;
     }
 
     private HBox createUserBadge() {
@@ -302,8 +416,41 @@ public class DashboardView {
         ImageView avatar = createAvatarImage();
         if (avatar != null) {
             badge.getChildren().add(0, avatar);
+        } else {
+            Label initial = new Label(
+                    displayOr(session.name(), "S").substring(0, 1).toUpperCase()
+            );
+            initial.getStyleClass().add("topbar-avatar-fallback");
+            badge.getChildren().add(0, initial);
         }
+        ContextMenu menu = new ContextMenu();
+        MenuItem profileItem = new MenuItem("My Profile");
+        profileItem.setOnAction(event ->
+                navigateTo(SidebarNavigation.Screen.STUDENT_PROFILE));
+        MenuItem settingsItem = new MenuItem("Settings");
+        settingsItem.setOnAction(event ->
+                navigateTo(SidebarNavigation.Screen.SETTINGS));
+        MenuItem logoutItem = new MenuItem("Logout");
+        logoutItem.setOnAction(event -> handleLogout());
+        menu.getItems().addAll(profileItem, settingsItem, logoutItem);
+        badge.setOnMouseClicked(event -> menu.show(
+                badge,
+                event.getScreenX(),
+                event.getScreenY()
+        ));
         return badge;
+    }
+
+    private void showNotificationMenu(Button owner) {
+        ContextMenu menu = new ContextMenu();
+        MenuItem gmailItem = new MenuItem(gmailStatus.getText());
+        gmailItem.setOnAction(event ->
+                navigateTo(SidebarNavigation.Screen.SETTINGS));
+        MenuItem githubItem = new MenuItem(githubStatus.getText());
+        githubItem.setOnAction(event ->
+                navigateTo(SidebarNavigation.Screen.SETTINGS));
+        menu.getItems().addAll(gmailItem, githubItem);
+        menu.show(owner, javafx.geometry.Side.BOTTOM, 0, 0);
     }
 
     private ImageView createAvatarImage() {
@@ -508,24 +655,33 @@ public class DashboardView {
         layout.setVgap(16);
         layout.getStyleClass().add("dashboard-layout");
         ColumnConstraints left = new ColumnConstraints();
-        left.setPercentWidth(58);
+        left.setPercentWidth(68);
         left.setHgrow(Priority.ALWAYS);
         ColumnConstraints right = new ColumnConstraints();
-        right.setPercentWidth(42);
+        right.setPercentWidth(32);
         right.setHgrow(Priority.ALWAYS);
         layout.getColumnConstraints().addAll(left, right);
         VBox roadmapPanel = createLearningRoadmapPanel();
         VBox upcomingPanel = createUpcomingTasksPanel();
         VBox weeklyPanel = createWeeklyProgressPanel();
         VBox continuePanel = createContinueLearningPanel();
+        VBox assistantPanel = createAssistantPanel();
+        dashboardLayout = layout;
+        dashboardRoadmapPanel = roadmapPanel;
+        dashboardAssistantPanel = assistantPanel;
+        dashboardWeeklyPanel = weeklyPanel;
+        dashboardContinuePanel = continuePanel;
+        dashboardUpcomingPanel = upcomingPanel;
         GridPane.setHgrow(roadmapPanel, Priority.ALWAYS);
         GridPane.setHgrow(upcomingPanel, Priority.ALWAYS);
         GridPane.setHgrow(weeklyPanel, Priority.ALWAYS);
         GridPane.setHgrow(continuePanel, Priority.ALWAYS);
+        GridPane.setHgrow(assistantPanel, Priority.ALWAYS);
         layout.add(roadmapPanel, 0, 0);
-        layout.add(upcomingPanel, 1, 0);
+        layout.add(assistantPanel, 1, 0);
         layout.add(weeklyPanel, 0, 1);
         layout.add(continuePanel, 1, 1);
+        layout.add(upcomingPanel, 0, 2);
         GridPane.setHgrow(layout, Priority.ALWAYS);
 
         content.getChildren().addAll(cards, layout);
@@ -535,6 +691,36 @@ public class DashboardView {
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("dashboard-scroll");
         return scrollPane;
+    }
+
+    private void applyDashboardResponsive(double width) {
+        if (dashboardLayout == null) {
+            return;
+        }
+        boolean narrow = width < 900;
+        ColumnConstraints left = dashboardLayout.getColumnConstraints().get(0);
+        ColumnConstraints right = dashboardLayout.getColumnConstraints().get(1);
+        left.setPercentWidth(narrow ? 100 : 68);
+        right.setPercentWidth(narrow ? 0 : 32);
+        if (narrow) {
+            placeDashboardPanel(dashboardRoadmapPanel, 0, 0);
+            placeDashboardPanel(dashboardAssistantPanel, 0, 1);
+            placeDashboardPanel(dashboardWeeklyPanel, 0, 2);
+            placeDashboardPanel(dashboardContinuePanel, 0, 3);
+            placeDashboardPanel(dashboardUpcomingPanel, 0, 4);
+        } else {
+            placeDashboardPanel(dashboardRoadmapPanel, 0, 0);
+            placeDashboardPanel(dashboardAssistantPanel, 1, 0);
+            placeDashboardPanel(dashboardWeeklyPanel, 0, 1);
+            placeDashboardPanel(dashboardContinuePanel, 1, 1);
+            placeDashboardPanel(dashboardUpcomingPanel, 0, 2);
+        }
+    }
+
+    private void placeDashboardPanel(VBox panel, int column, int row) {
+        GridPane.setColumnIndex(panel, column);
+        GridPane.setRowIndex(panel, row);
+        GridPane.setColumnSpan(panel, 1);
     }
 
     private VBox createCard(
@@ -594,8 +780,93 @@ public class DashboardView {
         roadmapPanelBar.getStyleClass().add("dashboard-progress-overall");
         roadmapRows.getChildren().setAll(createEmptyState("Loading your learning roadmap..."));
 
+        Button viewAll = new Button("View All");
+        viewAll.getStyleClass().add("text-button");
+        viewAll.setOnAction(event ->
+                navigateTo(SidebarNavigation.Screen.LEARNING_ROADMAP));
+        heading.getChildren().add(viewAll);
         panel.getChildren().addAll(heading, roadmapPanelBar, roadmapRows);
         panel.setOnMouseClicked(event -> navigateTo(SidebarNavigation.Screen.LEARNING_ROADMAP));
+        return panel;
+    }
+
+    private VBox createAssistantPanel() {
+        VBox panel = new VBox(12);
+        panel.setPadding(new Insets(20));
+        panel.setMinHeight(330);
+        panel.getStyleClass().addAll("surface-card", "assistant-panel");
+
+        Label sparkle = new Label("✦");
+        sparkle.getStyleClass().add("assistant-sparkle");
+        Label title = new Label("AI Study Assistant");
+        title.getStyleClass().add("assistant-title");
+        Label online = new Label("● Online");
+        online.getStyleClass().add("assistant-online");
+        HBox heading = new HBox(8, sparkle, title, online);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(title, Priority.ALWAYS);
+
+        Label bot = new Label("AI");
+        bot.getStyleClass().add("assistant-bot");
+        Label greeting = new Label("Hello " + displayOr(session.name(), "Student") + "! ");
+        greeting.getStyleClass().add("assistant-greeting");
+        Label prompt = new Label("Ask me anything about your career, courses, or study plan.");
+        prompt.setWrapText(true);
+        prompt.getStyleClass().add("assistant-prompt");
+        VBox botContent = new VBox(5, greeting, prompt);
+        HBox botRow = new HBox(12, bot, botContent);
+        botRow.setAlignment(Pos.CENTER_LEFT);
+
+        TextField input = new TextField();
+        input.setPromptText("Ask your AI assistant...");
+        input.getStyleClass().add("assistant-input");
+        Button send = new Button("➜");
+        send.getStyleClass().add("assistant-send");
+        HBox inputRow = new HBox(8, input, send);
+        inputRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(input, Priority.ALWAYS);
+        Runnable sendMessage = () -> {
+            String message = input.getText();
+            if (message != null && !message.isBlank()) {
+                AiFeatureDialogs.showAssistantDialog(
+                        root,
+                        aiApi,
+                        message.trim(),
+                        session.name()
+                );
+                input.clear();
+            }
+        };
+        send.setOnAction(event -> sendMessage.run());
+        input.setOnAction(event -> sendMessage.run());
+
+        Label quickTitle = new Label("Quick suggestions");
+        quickTitle.getStyleClass().add("assistant-quick-title");
+        FlowPane suggestions = new FlowPane();
+        suggestions.setHgap(8);
+        suggestions.setVgap(8);
+        String[] suggestionsList = {
+                "Best career options",
+                "Study plan",
+                "Top resources",
+                "Roadmap tips"
+        };
+        for (String suggestion : suggestionsList) {
+            Button suggestionButton = new Button(suggestion);
+            suggestionButton.getStyleClass().add("assistant-suggestion");
+            suggestionButton.setOnAction(event ->
+                    AiFeatureDialogs.showAssistantDialog(
+                            root,
+                            aiApi,
+                            suggestion,
+                            session.name()
+                    ));
+            suggestions.getChildren().add(suggestionButton);
+        }
+
+        panel.getChildren().addAll(
+                heading, botRow, inputRow, quickTitle, suggestions
+        );
         return panel;
     }
 
@@ -868,13 +1139,7 @@ public class DashboardView {
     }
 
     private void updateLearningRoadmap(List<Roadmap> roadmaps) {
-        List<Roadmap.Item> items = roadmaps.stream()
-                .flatMap(roadmap -> roadmap.items() == null
-                        ? java.util.stream.Stream.<Roadmap.Item>empty()
-                        : roadmap.items().stream())
-                .sorted(Comparator.comparingInt(Roadmap.Item::sequenceOrder))
-                .limit(4)
-                .toList();
+        List<Roadmap> items = roadmaps.stream().limit(4).toList();
 
         if (items.isEmpty()) {
             roadmapRows.getChildren().setAll(
@@ -886,29 +1151,38 @@ public class DashboardView {
         }
 
         long completed = items.stream()
+                .flatMap(roadmap -> roadmap.items() == null
+                        ? java.util.stream.Stream.<Roadmap.Item>empty()
+                        : roadmap.items().stream())
                 .filter(item -> "COMPLETED".equalsIgnoreCase(item.status()))
                 .count();
-        double percentage = completed * 100.0 / items.size();
+        long total = items.stream()
+                .flatMap(roadmap -> roadmap.items() == null
+                        ? java.util.stream.Stream.<Roadmap.Item>empty()
+                        : roadmap.items().stream())
+                .count();
+        double percentage = total <= 0 ? 0 : completed * 100.0 / total;
         roadmapPanelProgress.setText(
                 String.format(Locale.ROOT, "%.0f%% Complete", percentage)
         );
         roadmapPanelBar.setProgress(percentage / 100.0);
         roadmapRows.getChildren().setAll(items.stream()
-                .map(item -> createRoadmapRow(
-                        displayOr(item.itemTitle(), "Untitled roadmap item"),
-                        item.status()
-                ))
+                .map(this::createRoadmapRow)
                 .toList());
     }
 
-    private HBox createRoadmapRow(String title, String status) {
+    private HBox createRoadmapRow(Roadmap roadmap) {
+        String status = roadmap.status();
         Circle indicator = new Circle(10);
         indicator.getStyleClass().addAll(
                 "roadmap-status-circle",
                 statusStyleClass(status).replace("dashboard-status-", "roadmap-status-")
         );
 
-        Label name = new Label(title);
+        Label name = new Label(displayOr(
+                roadmap.roadmapTitle(),
+                displayOr(roadmap.careerPath(), "Untitled roadmap")
+        ));
         name.setWrapText(true);
         name.getStyleClass().add("roadmap-row-title");
         HBox textRow = new HBox(12, indicator, name);
@@ -920,7 +1194,15 @@ public class DashboardView {
                 "dashboard-status-pill",
                 statusStyleClass(status)
         );
-        HBox row = new HBox(12, textRow, badge);
+        long completed = roadmap.items() == null ? 0 : roadmap.items().stream()
+                .filter(item -> "COMPLETED".equalsIgnoreCase(item.status()))
+                .count();
+        long total = roadmap.items() == null ? 0 : roadmap.items().size();
+        int progress = total <= 0 ? 0 :
+                (int) Math.round(completed * 100.0 / total);
+        Label progressLabel = new Label(progress + "%");
+        progressLabel.getStyleClass().add("roadmap-progress-label");
+        HBox row = new HBox(12, textRow, progressLabel, badge);
         row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("roadmap-row");
         return row;
@@ -967,7 +1249,12 @@ public class DashboardView {
         Label description = new Label(displayOr(resource.description(), "Continue from your assigned learning content."));
         description.setWrapText(true);
         description.getStyleClass().add("continue-learning-description");
-        VBox text = new VBox(4, resourceTitle, description);
+        Label status = new Label(displayStatus(resource.completionStatus()));
+        status.getStyleClass().addAll(
+                "dashboard-status-pill",
+                statusStyleClass(resource.completionStatus())
+        );
+        VBox text = new VBox(4, resourceTitle, description, status);
         HBox.setHgrow(text, Priority.ALWAYS);
 
         Button continueButton = new Button("▶   Continue Learning");

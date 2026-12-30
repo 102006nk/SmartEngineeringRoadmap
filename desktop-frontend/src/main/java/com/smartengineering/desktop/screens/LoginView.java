@@ -97,6 +97,7 @@ public class LoginView {
     private final Label headingLabel = new Label();
     private final Label subtitleLabel = new Label();
     private final Label statusLabel = new Label();
+    private final Button retryButton = new Button("Retry");
     private final VBox socialActions = new VBox();
     private final HBox socialDivider = new HBox();
     private final HBox forgotPasswordRow = new HBox();
@@ -393,6 +394,10 @@ public class LoginView {
         statusLabel.getStyleClass().add("login-status");
         statusLabel.setWrapText(true);
         statusLabel.setManaged(false);
+        retryButton.getStyleClass().add("login-link-button");
+        retryButton.setOnAction(event -> submit());
+        retryButton.setVisible(false);
+        retryButton.setManaged(false);
 
         Label modePrompt = new Label();
         modePrompt.getStyleClass().add("login-mode-prompt");
@@ -402,6 +407,9 @@ public class LoginView {
         modeRow.setAlignment(Pos.CENTER);
         modeRow.setUserData(modePrompt);
 
+        HBox statusRow = new HBox(8, statusLabel, retryButton);
+        statusRow.setAlignment(Pos.CENTER);
+        HBox.setHgrow(statusLabel, Priority.ALWAYS);
         loginCard.getChildren().addAll(
                 header,
                 socialActions,
@@ -412,7 +420,7 @@ public class LoginView {
                 confirmPasswordGroup,
                 forgotPasswordRow,
                 submitButton,
-                statusLabel,
+                statusRow,
                 modeRow,
                 passwordResetPanel
         );
@@ -876,6 +884,10 @@ public class LoginView {
             );
             if (error != null) {
                 showStatus(userMessage(error), "login-status-error");
+                if (isBackendUnavailable(error)) {
+                    retryButton.setVisible(true);
+                    retryButton.setManaged(true);
+                }
                 return;
             }
             clearStatus();
@@ -1002,6 +1014,26 @@ public class LoginView {
         return "Could not reach the authentication service. Check the backend connection and try again.";
     }
 
+    static boolean isBackendUnavailable(Throwable error) {
+        Throwable cause = error;
+        while (cause != null) {
+            if (cause instanceof
+                    AuthenticationApiService.BackendUnavailableException
+                    || cause instanceof TimeoutException
+                    || cause instanceof java.net.http.HttpTimeoutException
+                    || cause instanceof java.net.ConnectException
+                    || cause instanceof java.net.UnknownHostException) {
+                return true;
+            }
+            Throwable next = cause.getCause();
+            if (next == null || next == cause) {
+                break;
+            }
+            cause = next;
+        }
+        return false;
+    }
+
     static String providerFailure(String provider, Throwable error) {
         String message = userMessage(error);
         String prefix = provider + " sign-in";
@@ -1011,12 +1043,16 @@ public class LoginView {
     }
 
     private void showStatus(String message, String styleClass) {
+        retryButton.setVisible(false);
+        retryButton.setManaged(false);
         statusLabel.setText(message);
         statusLabel.getStyleClass().setAll("login-status", styleClass);
         statusLabel.setManaged(true);
     }
 
     private void clearStatus() {
+        retryButton.setVisible(false);
+        retryButton.setManaged(false);
         statusLabel.setText("");
         statusLabel.getStyleClass().setAll("login-status");
         statusLabel.setManaged(false);

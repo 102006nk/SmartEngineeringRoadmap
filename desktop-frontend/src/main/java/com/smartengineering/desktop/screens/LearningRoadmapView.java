@@ -2,7 +2,9 @@ package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.AuthSession;
 import com.smartengineering.desktop.model.Roadmap;
+import com.smartengineering.desktop.model.SkillNavigationContext;
 import com.smartengineering.desktop.service.AiApiService;
+import com.smartengineering.desktop.service.AuthenticationApiService;
 import com.smartengineering.desktop.service.RoadmapApiService;
 
 import javafx.application.Platform;
@@ -14,17 +16,23 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
-import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Arc;
+import javafx.scene.shape.ArcType;
+import javafx.scene.shape.LineTo;
+import javafx.scene.shape.MoveTo;
+import javafx.scene.shape.Path;
+import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
 import javafx.util.StringConverter;
 
@@ -32,6 +40,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 
 public class LearningRoadmapView {
 
@@ -40,6 +49,9 @@ public class LearningRoadmapView {
     private final RoadmapApiService apiService;
     private final AiApiService aiApi;
     private final Runnable onExploreCareers;
+    private final Runnable onSessionExpired;
+    private final Consumer<SkillNavigationContext> onStartLearning;
+    private final AuthSession session;
     private final BorderPane root;
     private final VBox pageContent;
     private final ScrollPane pageScrollPane;
@@ -55,8 +67,10 @@ public class LearningRoadmapView {
     private final Label statusLabel = new Label("Loading your roadmaps...");
     private final Label roadmapTitleLabel = new Label();
     private final Label careerPathLabel = new Label();
-    private final Label roadmapMetadataLabel = new Label();
+    private final HBox roadmapMetadataBadges = new HBox(8);
     private final Label stepsHeading = new Label("Roadmap steps");
+    private final Label roadmapCountPill = new Label("Roadmaps available: 0");
+    private final StackPane browseStack = new StackPane();
 
     private List<Roadmap> roadmaps = List.of();
     private GridPane mainSection;
@@ -68,11 +82,35 @@ public class LearningRoadmapView {
     public LearningRoadmapView(
             AuthSession session,
             Runnable onExploreCareers) {
+        this(session, onExploreCareers, context -> { });
+    }
+
+    public LearningRoadmapView(
+            AuthSession session,
+            Runnable onExploreCareers,
+            Consumer<SkillNavigationContext> onStartLearning) {
+        this(session, onExploreCareers, onStartLearning, () -> { });
+    }
+
+    public LearningRoadmapView(
+            AuthSession session,
+            Runnable onExploreCareers,
+            Consumer<SkillNavigationContext> onStartLearning,
+            Runnable onSessionExpired) {
+        this.session = Objects.requireNonNull(session, "session");
         apiService = new RoadmapApiService(session);
         aiApi = new AiApiService(session);
         this.onExploreCareers = Objects.requireNonNull(
                 onExploreCareers,
                 "onExploreCareers"
+        );
+        this.onStartLearning = Objects.requireNonNull(
+                onStartLearning,
+                "onStartLearning"
+        );
+        this.onSessionExpired = Objects.requireNonNull(
+                onSessionExpired,
+                "onSessionExpired"
         );
         root = new BorderPane();
         root.getStyleClass().add("screen-root");
@@ -91,10 +129,18 @@ public class LearningRoadmapView {
         pageScrollPane.setFitToWidth(true);
         pageScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         pageScrollPane.getStyleClass().add("scroll-pane");
+        pageScrollPane.setVvalue(0);
         pageScrollPane.viewportBoundsProperty().addListener(
                 (observable, previous, bounds) -> layoutMainSection(bounds)
         );
-        root.setCenter(pageScrollPane);
+        Region waveTop = new Region();
+        waveTop.getStyleClass().add("roadmap-wave-top");
+        Region waveBottom = new Region();
+        waveBottom.getStyleClass().add("roadmap-wave-bottom");
+        StackPane.setAlignment(waveTop, Pos.TOP_RIGHT);
+        StackPane.setAlignment(waveBottom, Pos.BOTTOM_LEFT);
+        browseStack.getChildren().addAll(waveTop, waveBottom, pageScrollPane);
+        root.setCenter(browseStack);
         loadRoadmaps();
     }
 
@@ -156,27 +202,46 @@ public class LearningRoadmapView {
         roadmapTitleLabel.getStyleClass().add("page-title");
         careerPathLabel.setWrapText(true);
         careerPathLabel.getStyleClass().add("section-title");
-        roadmapMetadataLabel.setWrapText(true);
-        roadmapMetadataLabel.getStyleClass().add("body-muted");
+        roadmapMetadataBadges.setAlignment(Pos.CENTER_LEFT);
         stepsHeading.getStyleClass().add("section-title");
+        roadmapCountPill.getStyleClass().add("roadmap-count-pill");
         timeline.getStyleClass().add("learning-roadmap-timeline");
     }
 
     private void buildPage() {
+        Label headingIcon = new Label("⌖");
+        headingIcon.getStyleClass().add("roadmap-heading-icon");
         Label heading = new Label("Learning Roadmap");
-        heading.getStyleClass().add("page-title");
+        heading.getStyleClass().add("roadmap-page-title");
         Label subtitle = new Label(
                 "Your personalized roadmap to master skills"
         );
         subtitle.setWrapText(true);
         subtitle.getStyleClass().add("page-subtitle");
-        VBox pageHeader = new VBox(5, heading, subtitle);
+        VBox headingCopy = new VBox(5, heading, subtitle);
+        HBox titleBlock = new HBox(12, headingIcon, headingCopy);
+        titleBlock.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titleBlock, Priority.ALWAYS);
+        HBox assistantCard = createAssistantGreetingCard();
+        HBox pageHeader = new HBox(18, titleBlock, assistantCard);
+        pageHeader.setAlignment(Pos.CENTER_LEFT);
+        pageHeader.getStyleClass().add("roadmap-page-header");
 
         Button aiPreviewButton = new Button("AI Roadmap Preview");
         aiPreviewButton.getStyleClass().add("secondary-button");
         aiPreviewButton.setOnAction(event ->
-                AiFeatureDialogs.showRoadmapPreviewDialog(root, aiApi, roadmapSelector.getValue()));
-        HBox statusRow = new HBox(12, statusLabel, aiPreviewButton, refreshButton);
+                AiFeatureDialogs.showRoadmapPreviewDialog(
+                        root,
+                        aiApi,
+                        roadmapSelector.getValue(),
+                        session.name(),
+                        session.email()
+                ));
+        roadmapCountPill.setText("Roadmaps available: 0");
+        aiPreviewButton.getStyleClass().add("roadmap-ai-preview");
+        refreshButton.getStyleClass().add("roadmap-refresh");
+        HBox statusRow = new HBox(12, roadmapCountPill,
+                statusLabel, aiPreviewButton, refreshButton);
         statusRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(statusLabel, Priority.ALWAYS);
 
@@ -189,9 +254,46 @@ public class LearningRoadmapView {
         roadmapPanel.setMinWidth(0);
         createRoadmapPanel();
         mainSection.add(illustrationCard, 0, 0);
-        pageContent.getChildren().addAll(pageHeader, statusRow, mainSection);
+        VBox mainContainer = new VBox(16, pageHeader, statusRow, mainSection);
+        mainContainer.getStyleClass().add("roadmap-main-container");
+        pageContent.getChildren().add(mainContainer);
         layoutMainSection(1200);
         renderRoadmapPanel();
+    }
+
+    private HBox createAssistantGreetingCard() {
+        Label bot = new Label("AI");
+        bot.getStyleClass().add("roadmap-assistant-bot");
+        Label greeting = new Label(
+                "Hello " + displayOr(session.name(), "Student") + "! "
+        );
+        greeting.getStyleClass().add("roadmap-assistant-greeting");
+        Label prompt = new Label("Need help with your roadmap?");
+        prompt.getStyleClass().add("roadmap-assistant-prompt");
+        Button ask = new Button("Ask AI →");
+        ask.getStyleClass().add("roadmap-assistant-button");
+        ask.setOnAction(event ->
+                AiFeatureDialogs.showAssistantDialog(
+                        root,
+                        aiApi,
+                        null,
+                        session.name()
+                ));
+        VBox copy = new VBox(2, greeting, prompt, ask);
+        HBox card = new HBox(10, bot, copy);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.getStyleClass().add("roadmap-assistant-card");
+        card.setOnMouseClicked(event -> {
+            if (event.getTarget() != ask) {
+                AiFeatureDialogs.showAssistantDialog(
+                        root,
+                        aiApi,
+                        null,
+                        session.name()
+                );
+            }
+        });
+        return card;
     }
 
     private void layoutMainSection(Bounds bounds) {
@@ -284,19 +386,44 @@ public class LearningRoadmapView {
         StackPane.setAlignment(codeBadge, Pos.TOP_RIGHT);
         StackPane.setMargin(codeBadge, new Insets(42, 42, 0, 0));
 
+        Polygon capTop = new Polygon(
+                0, 0, 84, 0, 42, 30
+        );
+        capTop.getStyleClass().add("learning-artwork-cap");
+        Rectangle capBase = new Rectangle(68, 20);
+        capBase.getStyleClass().add("learning-artwork-cap-base");
+        VBox cap = new VBox(-3, capTop, capBase);
+        cap.setAlignment(Pos.CENTER);
+        StackPane.setAlignment(cap, Pos.TOP_CENTER);
+        StackPane.setMargin(cap, new Insets(32, 0, 0, 0));
+
+        Path windingPath = new Path(
+                new MoveTo(15, 240),
+                new LineTo(82, 205),
+                new LineTo(142, 215),
+                new LineTo(205, 170),
+                new LineTo(255, 178),
+                new LineTo(315, 125)
+        );
+        windingPath.getStyleClass().add("learning-artwork-path");
+        StackPane.setAlignment(windingPath, Pos.BOTTOM_CENTER);
+
         artwork.getChildren().addAll(
                 backdrop,
                 accent,
+                windingPath,
                 learner,
                 laptop,
-                codeBadge
+                codeBadge,
+                cap
         );
 
         Label caption = new Label("Build your skills step by step");
         caption.getStyleClass().add("card-title");
         caption.setWrapText(true);
         Label detail = new Label(
-                "Follow your saved roadmap milestones and keep learning at your own pace."
+                "Follow your ideal roadmap, understand and master each milestone, "
+                        + "and keep learning at your own pace."
         );
         detail.setWrapText(true);
         detail.getStyleClass().add("body-muted");
@@ -328,6 +455,8 @@ public class LearningRoadmapView {
         long currentLoad = ++loadVersion;
         loading = true;
         loadError = false;
+        statusLabel.setVisible(true);
+        statusLabel.setManaged(true);
         statusLabel.setText("Loading your roadmaps...");
         statusLabel.setStyle("-fx-text-fill: #64748B;");
         refreshButton.setDisable(true);
@@ -341,6 +470,10 @@ public class LearningRoadmapView {
                     loading = false;
                     refreshButton.setDisable(false);
                     if (error != null) {
+                        if (AuthenticationApiService.isInvalidSessionError(error)) {
+                            onSessionExpired.run();
+                            return;
+                        }
                         roadmaps = List.of();
                         loadError = true;
                         statusLabel.setText(
@@ -365,9 +498,14 @@ public class LearningRoadmapView {
                             selectedId
                     );
                     roadmapSelector.setValue(selected);
+                    roadmapCountPill.setText(
+                            "Roadmaps available: " + roadmaps.size()
+                    );
+                    statusLabel.setVisible(false);
+                    statusLabel.setManaged(false);
                     statusLabel.setText(roadmaps.isEmpty()
                             ? "No roadmaps are currently available for this account."
-                            : "Roadmaps available: " + roadmaps.size());
+                        : "Roadmaps loaded.");
                     statusLabel.setStyle("-fx-text-fill: #64748B;");
                     renderRoadmapPanel();
                 })
@@ -417,10 +555,24 @@ public class LearningRoadmapView {
                 roadmap.careerPath(),
                 "Career path not specified"
         ));
-        roadmapMetadataLabel.setText(
-                "Status: " + LearningRoadmapSupport.displayStatus(roadmap.status()) +
-                        "   ·   Start: " + displayOr(roadmap.startDate(), "Not set") +
-                        "   ·   Target: " + displayOr(roadmap.targetDate(), "Not set")
+        roadmapMetadataBadges.getChildren().setAll(
+                createMetadataBadge(
+                        "●",
+                        "Status: " + LearningRoadmapSupport.displayStatus(
+                                roadmap.status()
+                        ),
+                        "roadmap-badge-status"
+                ),
+                createMetadataBadge(
+                        "▦",
+                        "Start: " + displayOr(roadmap.startDate(), "Not set"),
+                        "roadmap-badge-date"
+                ),
+                createMetadataBadge(
+                        "◎",
+                        "Target: " + displayOr(roadmap.targetDate(), "Not set"),
+                        "roadmap-badge-date"
+                )
         );
         List<Roadmap.Item> items =
                 LearningRoadmapSupport.orderedItems(roadmap);
@@ -441,7 +593,7 @@ public class LearningRoadmapView {
         roadmapPanel.getChildren().addAll(
                 roadmapTitleLabel,
                 careerPathLabel,
-                roadmapMetadataLabel,
+                roadmapMetadataBadges,
                 createProgressSummary(roadmap),
                 stepsHeading
         );
@@ -456,30 +608,89 @@ public class LearningRoadmapView {
         }
     }
 
-    private VBox createProgressSummary(Roadmap roadmap) {
+    private GridPane createProgressSummary(Roadmap roadmap) {
         LearningRoadmapSupport.Progress progress =
                 LearningRoadmapSupport.calculateProgress(roadmap);
-        Label percentage = new Label(progress.percentage() + "% complete");
-        percentage.getStyleClass().add("roadmap-progress-value");
-        Label countsLabel = new Label(
-                progress.completed() + " completed · "
-                        + progress.remaining() + " remaining · "
-                        + progress.total() + " total"
-        );
-        countsLabel.setWrapText(true);
-        countsLabel.getStyleClass().add("body-muted");
-        ProgressBar bar = new ProgressBar(progress.percentage() / 100.0);
-        bar.setMaxWidth(Double.MAX_VALUE);
-        bar.getStyleClass().addAll(
-                "progress-bar",
-                "learning-roadmap-progress"
-        );
-        VBox card = new VBox(9);
+        GridPane card = new GridPane();
+        card.setHgap(12);
+        card.setMaxWidth(Double.MAX_VALUE);
         card.getStyleClass().add("roadmap-progress-summary");
-        HBox counts = new HBox(12, percentage, countsLabel);
-        counts.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(countsLabel, Priority.ALWAYS);
-        card.getChildren().addAll(counts, bar);
+        for (int column = 0; column < 4; column++) {
+            ColumnConstraints constraint = new ColumnConstraints();
+            constraint.setPercentWidth(25);
+            constraint.setHgrow(Priority.ALWAYS);
+            constraint.setFillWidth(true);
+            card.getColumnConstraints().add(constraint);
+        }
+        Circle circularTrack = new Circle(37);
+        circularTrack.getStyleClass().add("roadmap-progress-track");
+        Arc circularProgress = new Arc(
+                37,
+                37,
+                37,
+                37,
+                90,
+                -360 * progress.percentage() / 100.0
+        );
+        circularProgress.setType(ArcType.OPEN);
+        circularProgress.setFill(javafx.scene.paint.Color.TRANSPARENT);
+        circularProgress.getStyleClass().add("roadmap-progress-arc");
+        Label percentage = new Label(progress.percentage() + "%");
+        percentage.getStyleClass().add("roadmap-progress-percent");
+        StackPane progressCircle = new StackPane(
+                circularTrack,
+                circularProgress,
+                percentage
+        );
+        progressCircle.getStyleClass().add("roadmap-progress-circle-wrap");
+        VBox progressText = new VBox(2,
+                new Label("Progress"),
+                new Label("Percentage complete")
+        );
+        progressText.getStyleClass().add("roadmap-progress-text");
+        HBox progressSection = new HBox(10, progressCircle, progressText);
+        progressSection.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(progressSection, Priority.ALWAYS);
+        card.add(progressSection, 0, 0);
+        card.add(createProgressStat("✓", "Completed", progress.completed(),
+                "roadmap-stat-completed"), 1, 0);
+        card.add(createProgressStat("◷", "Remaining", progress.remaining(),
+                "roadmap-stat-remaining"), 2, 0);
+        card.add(createProgressStat("♕", "Total", progress.total(),
+                "roadmap-stat-total"), 3, 0);
+        return card;
+    }
+
+    private HBox createMetadataBadge(
+            String icon,
+            String text,
+            String styleClass) {
+        Label iconLabel = new Label(icon);
+        iconLabel.getStyleClass().add("roadmap-badge-icon");
+        Label textLabel = new Label(text);
+        textLabel.getStyleClass().add("roadmap-badge-text");
+        HBox badge = new HBox(5, iconLabel, textLabel);
+        badge.setAlignment(Pos.CENTER_LEFT);
+        badge.getStyleClass().addAll("roadmap-info-badge", styleClass);
+        return badge;
+    }
+
+    private VBox createProgressStat(
+            String icon,
+            String label,
+            int value,
+            String styleClass) {
+        Label iconLabel = new Label(icon);
+        iconLabel.getStyleClass().addAll("roadmap-stat-icon", styleClass);
+        Label valueLabel = new Label(String.valueOf(value));
+        valueLabel.getStyleClass().add("roadmap-stat-value");
+        Label labelLabel = new Label(label);
+        labelLabel.getStyleClass().add("roadmap-stat-label");
+        VBox text = new VBox(2, valueLabel, labelLabel);
+        VBox card = new VBox(6, iconLabel, text);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().add("roadmap-stat-section");
+        HBox.setHgrow(card, Priority.ALWAYS);
         return card;
     }
 
@@ -498,7 +709,7 @@ public class LearningRoadmapView {
         return rows;
     }
 
-    private HBox createTimelineStep(
+    private GridPane createTimelineStep(
             Roadmap.Item item,
             int index,
             boolean hasNext) {
@@ -562,16 +773,57 @@ public class LearningRoadmapView {
         Label status = new Label(
                 LearningRoadmapSupport.displayStatus(item.status())
         );
-        status.setWrapText(true);
-        status.setMaxWidth(110);
+        status.setWrapText(false);
+        status.setMinWidth(92);
+        status.setPrefWidth(92);
+        status.setMaxWidth(92);
         status.getStyleClass().addAll(
                 "roadmap-step-status",
                 LearningRoadmapSupport.statusStyleClass(item.status())
         );
-        HBox row = new HBox(12, markerColumn, details, status);
-        row.setAlignment(Pos.TOP_LEFT);
+        Button startLearning = new Button("Start Learning →");
+        startLearning.setWrapText(false);
+        startLearning.getStyleClass().add("roadmap-start-learning");
+        SkillNavigationContext context =
+                LearningRoadmapSupport.createSkillContext(item);
+        startLearning.setOnAction(event -> onStartLearning.accept(context));
+
+        GridPane row = new GridPane();
+        row.setHgap(12);
+        row.setVgap(6);
         row.getStyleClass().add("roadmap-timeline-row");
-        HBox.setHgrow(details, Priority.ALWAYS);
+        ColumnConstraints markerColumnConstraint = new ColumnConstraints();
+        markerColumnConstraint.setMinWidth(32);
+        markerColumnConstraint.setPrefWidth(32);
+        markerColumnConstraint.setMaxWidth(32);
+        ColumnConstraints detailsColumnConstraint = new ColumnConstraints();
+        detailsColumnConstraint.setMinWidth(260);
+        detailsColumnConstraint.setHgrow(Priority.ALWAYS);
+        ColumnConstraints statusColumnConstraint = new ColumnConstraints();
+        statusColumnConstraint.setMinWidth(92);
+        statusColumnConstraint.setPrefWidth(92);
+        statusColumnConstraint.setMaxWidth(92);
+        ColumnConstraints buttonColumnConstraint = new ColumnConstraints();
+        buttonColumnConstraint.setMinWidth(126);
+        buttonColumnConstraint.setPrefWidth(126);
+        buttonColumnConstraint.setMaxWidth(126);
+        row.getColumnConstraints().addAll(
+                markerColumnConstraint,
+                detailsColumnConstraint,
+                statusColumnConstraint,
+                buttonColumnConstraint
+        );
+        RowConstraints rowConstraint = new RowConstraints();
+        rowConstraint.setVgrow(Priority.ALWAYS);
+        row.getRowConstraints().add(rowConstraint);
+        row.add(markerColumn, 0, 0);
+        row.add(details, 1, 0);
+        row.add(status, 2, 0);
+        row.add(startLearning, 3, 0);
+        GridPane.setValignment(markerColumn, javafx.geometry.VPos.TOP);
+        GridPane.setValignment(details, javafx.geometry.VPos.TOP);
+        GridPane.setValignment(status, javafx.geometry.VPos.TOP);
+        GridPane.setValignment(startLearning, javafx.geometry.VPos.TOP);
         return row;
     }
 
@@ -607,7 +859,7 @@ public class LearningRoadmapView {
 
         Button backButton = new Button("← Back to Learning Roadmap");
         backButton.getStyleClass().add("secondary-button");
-        backButton.setOnAction(event -> root.setCenter(pageScrollPane));
+        backButton.setOnAction(event -> root.setCenter(browseStack));
 
         Label title = new Label(displayOr(
                 roadmap.roadmapTitle(),

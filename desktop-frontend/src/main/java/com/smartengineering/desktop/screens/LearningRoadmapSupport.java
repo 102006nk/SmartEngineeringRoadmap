@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.Roadmap;
+import com.smartengineering.desktop.model.SkillNavigationContext;
 
 import java.util.Comparator;
 import java.util.List;
@@ -33,6 +34,26 @@ final class LearningRoadmapSupport {
                 ? 0
                 : Math.round(completed * 100.0f / total);
         return new Progress(completed, remaining, total, percentage);
+    }
+
+    static SkillNavigationContext createSkillContext(Roadmap.Item item) {
+        if (item == null) {
+            return new SkillNavigationContext(
+                    0, 0, null, null, null, null
+            );
+        }
+        Roadmap.Skill skill = item.skill();
+        return new SkillNavigationContext(
+                item.itemId(),
+                skill == null ? 0 : skill.skillId(),
+                skill == null ? null : skill.skillName(),
+                null,
+                skill == null ? null : skill.skillCategory(),
+                skill != null && skill.description() != null
+                        && !skill.description().isBlank()
+                        ? skill.description()
+                        : item.itemDescription()
+        );
     }
 
     static Roadmap selectRoadmap(

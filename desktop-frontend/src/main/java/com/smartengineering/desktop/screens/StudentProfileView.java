@@ -11,15 +11,20 @@ import com.smartengineering.desktop.service.StudentProfileApiService.SubjectOpti
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
@@ -38,7 +43,12 @@ public class StudentProfileView {
     private List<SubjectOption> loadedSubjects = List.of();
     private final AuthSession session;
     private final Runnable onProfileSaved;
-    private final VBox root = new VBox(18);
+    private final Runnable onSettings;
+    private final Runnable onLogout;
+    private final StackPane root = new StackPane();
+    private GridPane profileOverviewGrid;
+    private VBox profileIdentityCard;
+    private VBox profilePersonalCard;
     private final ComboBox<ReferenceOption> branches = new ComboBox<>();
     private final ComboBox<ReferenceOption> semesters = new ComboBox<>();
     private final TextArea interests = new TextArea();
@@ -71,7 +81,11 @@ public class StudentProfileView {
     private boolean editorVisible;
     private boolean hasSavedProfile;
 
-    public StudentProfileView(AuthSession session, Runnable onProfileSaved) {
+    public StudentProfileView(
+            AuthSession session,
+            Runnable onProfileSaved,
+            Runnable onSettings,
+            Runnable onLogout) {
         this.session = Objects.requireNonNull(session, "session");
         apiService = new StudentProfileApiService(
                 this.session
@@ -82,6 +96,8 @@ public class StudentProfileView {
                 onProfileSaved,
                 "onProfileSaved"
         );
+        this.onSettings = Objects.requireNonNull(onSettings, "onSettings");
+        this.onLogout = Objects.requireNonNull(onLogout, "onLogout");
         root.getStyleClass().addAll("screen-root", "profile-page");
         buildView();
         loadData();
@@ -100,10 +116,22 @@ public class StudentProfileView {
 
         VBox identityCard = createIdentityCard();
         VBox personalCard = createPersonalInformationCard();
-        HBox profileOverview = new HBox(16, identityCard, personalCard);
+        GridPane profileOverview = new GridPane();
+        profileOverview.setHgap(16);
+        profileOverview.setVgap(16);
         profileOverview.getStyleClass().add("profile-overview");
-        HBox.setHgrow(identityCard, Priority.SOMETIMES);
-        HBox.setHgrow(personalCard, Priority.ALWAYS);
+        profileOverview.add(identityCard, 0, 0);
+        profileOverview.add(personalCard, 1, 0);
+        profileOverviewGrid = profileOverview;
+        profileIdentityCard = identityCard;
+        profilePersonalCard = personalCard;
+        ColumnConstraints left = new ColumnConstraints();
+        left.setPercentWidth(38);
+        left.setHgrow(Priority.ALWAYS);
+        ColumnConstraints right = new ColumnConstraints();
+        right.setPercentWidth(62);
+        right.setHgrow(Priority.ALWAYS);
+        profileOverview.getColumnConstraints().addAll(left, right);
 
         pageContent.getChildren().addAll(profileOverview, createLearningStats());
         editorSection.setPadding(new Insets(20));
@@ -117,17 +145,36 @@ public class StudentProfileView {
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("profile-scroll");
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
-        root.getChildren().add(scrollPane);
+        Region waveTop = new Region();
+        waveTop.getStyleClass().add("profile-wave-top");
+        Region waveBottom = new Region();
+        waveBottom.getStyleClass().add("profile-wave-bottom");
+        StackPane.setAlignment(waveTop, Pos.TOP_RIGHT);
+        StackPane.setAlignment(waveBottom, Pos.BOTTOM_LEFT);
+        root.getChildren().addAll(waveTop, waveBottom, scrollPane);
+        root.sceneProperty().addListener((observable, oldScene, newScene) -> {
+            if (newScene != null) {
+                newScene.widthProperty().addListener(
+                        (widthObserver, oldWidth, newWidth) ->
+                                applyResponsive(newWidth.doubleValue())
+                );
+                applyResponsive(newScene.getWidth());
+            }
+        });
     }
 
     private HBox createPageHeader() {
         Label heading = new Label("My Profile");
-        heading.getStyleClass().add("page-title");
+        heading.getStyleClass().add("profile-page-title");
         Label description = new Label("Manage your profile and academic details");
-        description.getStyleClass().add("page-subtitle");
+        description.getStyleClass().add("profile-page-subtitle");
+        Label headingIcon = new Label("♟");
+        headingIcon.getStyleClass().add("profile-heading-icon");
         VBox titleBlock = new VBox(4, heading, description);
         HBox.setHgrow(titleBlock, Priority.ALWAYS);
+        HBox titleRow = new HBox(12, headingIcon, titleBlock);
+        titleRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titleRow, Priority.ALWAYS);
 
         StackPane avatar = createAvatar(36);
         Label name = new Label(displayOr(session.name(), "Student"));
@@ -137,12 +184,41 @@ public class StudentProfileView {
         HBox userBadge = new HBox(9, avatar, identity);
         userBadge.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         userBadge.getStyleClass().add("profile-header-identity");
+        ContextMenu profileMenu = new ContextMenu();
+        MenuItem profileItem = new MenuItem("My Profile");
+        MenuItem settingsItem = new MenuItem("Settings");
+        settingsItem.setOnAction(event -> onSettings.run());
+        MenuItem logoutItem = new MenuItem("Logout");
+        logoutItem.setOnAction(event -> onLogout.run());
+        profileMenu.getItems().addAll(profileItem, settingsItem, logoutItem);
+        userBadge.setOnMouseClicked(event -> profileMenu.show(
+                userBadge,
+                event.getScreenX(),
+                event.getScreenY()
+        ));
 
         Button aiStudyToolsButton = new Button("AI Study Tools");
         aiStudyToolsButton.getStyleClass().add("secondary-button");
         aiStudyToolsButton.setOnAction(event ->
                 AiFeatureDialogs.showSubjectStudyToolsDialog(root, aiApi, loadedSubjects));
-        HBox header = new HBox(16, titleBlock, aiStudyToolsButton, userBadge);
+        Button notification = new Button("🔔");
+        notification.getStyleClass().add("profile-notification");
+        Label badge = new Label("2");
+        badge.getStyleClass().add("profile-notification-badge");
+        StackPane notificationStack = new StackPane(notification, badge);
+        StackPane.setAlignment(badge, Pos.TOP_RIGHT);
+        ContextMenu notificationMenu = new ContextMenu();
+        MenuItem profileNotice = new MenuItem("Profile and academic details");
+        MenuItem studyNotice = new MenuItem("Study activity summary");
+        notificationMenu.getItems().addAll(profileNotice, studyNotice);
+        notification.setOnAction(event -> notificationMenu.show(
+                notification,
+                javafx.geometry.Side.BOTTOM,
+                0,
+                0
+        ));
+        HBox header = new HBox(16, titleRow, aiStudyToolsButton,
+                notificationStack, userBadge);
         header.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         header.getStyleClass().add("profile-page-header");
         return header;
@@ -209,7 +285,17 @@ public class StudentProfileView {
                 createInformationRow("⌖", "Branch", personalBranchValue),
                 createInformationRow("▦", "Semester", personalSemesterValue)
         );
-        card.getChildren().addAll(heading, information);
+        Label educationArt = new Label("🎓");
+        educationArt.getStyleClass().add("profile-education-art");
+        Label booksArt = new Label("▰  ▰");
+        booksArt.getStyleClass().add("profile-books-art");
+        VBox art = new VBox(4, educationArt, booksArt);
+        art.setAlignment(Pos.CENTER);
+        art.getStyleClass().add("profile-education-illustration");
+        HBox content = new HBox(18, information, art);
+        content.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(information, Priority.ALWAYS);
+        card.getChildren().addAll(heading, content);
         return card;
     }
 
@@ -233,17 +319,41 @@ public class StudentProfileView {
 
     private VBox createLearningStats() {
         VBox section = new VBox(12);
+        section.getStyleClass().add("profile-learning-section");
         Label title = new Label("Learning Stats");
-        title.getStyleClass().add("section-title");
+        title.getStyleClass().add("profile-learning-title");
         HBox cards = new HBox(12,
-                createCompactStat("▣", "Courses", coursesValue, "blue"),
-                createCompactStat("✓", "Study Tasks", studyTasksValue, "mint"),
-                createCompactStat("▥", "Progress", learningProgressValue, "violet")
+                createLearningStatCard("▣", "Courses", coursesValue, "blue"),
+                createLearningStatCard("✓", "Study Tasks", studyTasksValue, "mint"),
+                createLearningStatCard("▥", "Progress", learningProgressValue, "violet")
         );
         cards.getStyleClass().add("profile-learning-stats");
         section.getChildren().addAll(title, cards, learningStatus);
         learningStatus.getStyleClass().add("profile-stat-note");
         return section;
+    }
+
+    private HBox createLearningStatCard(
+            String iconText,
+            String title,
+            Label value,
+            String accent) {
+        HBox card = new HBox(12);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setPadding(new Insets(16));
+        card.getStyleClass().addAll(
+                "profile-learning-stat-card",
+                "profile-stat-" + accent
+        );
+        Label icon = new Label(iconText);
+        icon.getStyleClass().add("profile-learning-stat-icon");
+        value.getStyleClass().add("profile-learning-stat-value");
+        Label label = new Label(title);
+        label.getStyleClass().add("profile-learning-stat-label");
+        VBox text = new VBox(3, label, value);
+        card.getChildren().addAll(icon, text);
+        HBox.setHgrow(card, Priority.ALWAYS);
+        return card;
     }
 
     private VBox createCompactStat(
@@ -616,5 +726,24 @@ public class StudentProfileView {
 
     private String displayOr(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private void applyResponsive(double width) {
+        if (profileOverviewGrid == null) {
+            return;
+        }
+        boolean narrow = width < 900;
+        ColumnConstraints left = profileOverviewGrid
+                .getColumnConstraints().get(0);
+        ColumnConstraints right = profileOverviewGrid
+                .getColumnConstraints().get(1);
+        left.setPercentWidth(narrow ? 100 : 38);
+        right.setPercentWidth(narrow ? 0 : 62);
+        GridPane.setColumnIndex(profileIdentityCard, 0);
+        GridPane.setColumnIndex(profilePersonalCard, narrow ? 0 : 1);
+        GridPane.setRowIndex(profileIdentityCard, 0);
+        GridPane.setRowIndex(profilePersonalCard, narrow ? 1 : 0);
+        GridPane.setColumnSpan(profileIdentityCard, narrow ? 2 : 1);
+        GridPane.setColumnSpan(profilePersonalCard, narrow ? 2 : 1);
     }
 }

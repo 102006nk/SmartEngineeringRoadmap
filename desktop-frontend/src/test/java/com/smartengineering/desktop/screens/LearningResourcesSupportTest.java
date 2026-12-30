@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.LearningResource;
+import com.smartengineering.desktop.model.SkillNavigationContext;
 import com.smartengineering.desktop.screens.LearningResourcesSupport.Category;
 import com.smartengineering.desktop.screens.LearningResourcesSupport.SortOrder;
 import com.smartengineering.desktop.screens.LearningResourcesSupport.SummaryCounts;
@@ -10,16 +11,82 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LearningResourcesSupportTest {
 
     @Test
-    void categorizesKnownTypesAndKeepsUnknownResourcesInAll() {
+    void matchesExactSkillByIdOrNormalizedName() {
+        LearningResource reactById = skillResource(
+                1, "React course", 15, "React", "Programming"
+        );
+        LearningResource reactByName = skillResource(
+                2, "React.js guide", 99, "React.js", "Programming"
+        );
+        SkillNavigationContext context = new SkillNavigationContext(
+                7, 15, "React", null, "Programming", "Step description"
+        );
+
+        LearningResourcesSupport.SkillMatch idMatch =
+                LearningResourcesSupport.matchSkill(
+                        List.of(reactById, reactByName),
+                        context
+                );
+        SkillNavigationContext nameContext = new SkillNavigationContext(
+                8, 0, "React JS", null, "Programming", "Step"
+        );
+        LearningResourcesSupport.SkillMatch nameMatch =
+                LearningResourcesSupport.matchSkill(
+                        List.of(reactById, reactByName),
+                        nameContext
+                );
+
+        assertEquals(List.of(reactById), idMatch.exact());
+        assertEquals(List.of(reactByName), nameMatch.exact());
+    }
+
+    @Test
+    void missingExactSkillReturnsRelevantAlternatives() {
+        LearningResource gitGuide = skillResource(
+                1, "Git basics", 20, "Git", "Version Control"
+        );
+        LearningResource reactGuide = skillResource(
+                2, "React guide", 30, "React", "Programming"
+        );
+        SkillNavigationContext context = new SkillNavigationContext(
+                9, 99, "Git & GitHub", null, "Version Control", "Learn Git"
+        );
+
+        LearningResourcesSupport.SkillMatch match =
+                LearningResourcesSupport.matchSkill(
+                        List.of(gitGuide, reactGuide),
+                        context
+                );
+
+        assertTrue(match.exact().isEmpty());
+        assertEquals(List.of(gitGuide), match.alternatives());
+    }
+
+    @Test
+    void invalidSkillContextReturnsNoMatches() {
+        LearningResource resource = skillResource(
+                1, "Git basics", 20, "Git", "Version Control"
+        );
+        SkillNavigationContext invalid = new SkillNavigationContext(
+                0, 0, null, null, null, null
+        );
+
+        LearningResourcesSupport.SkillMatch match =
+                LearningResourcesSupport.matchSkill(List.of(resource), invalid);
+
+        assertTrue(match.exact().isEmpty());
+        assertTrue(match.alternatives().isEmpty());
+    }
+
+    @Test
+    void categorizesResourcesIntoTheLearningResourceFilterGroups() {
         LearningResource video = resource(
                 1, "Java lecture", "VIDEO", "A recorded class."
-        );
-        LearningResource course = resource(
-                2, "Java course", "COURSE", "A structured learning course."
         );
         LearningResource documentation = resource(
                 3, "Java reference", "DOCUMENTATION", "API reference."
@@ -36,42 +103,47 @@ class LearningResourcesSupportTest {
         LearningResource practice = resource(
                 7, "Python exercises", "WEBSITE", "Practice problems."
         );
+        LearningResource tool = resource(
+                9, "MATLAB toolbox", "WEBSITE", "Engineering software tool."
+        );
         LearningResource unknown = resource(
-                8, "General engineering notes", "WEBSITE", "Reference material."
+                8, "General engineering resource", "WEBSITE",
+                "Useful links for projects and research."
         );
         List<LearningResource> resources = List.of(
-                video, course, documentation, pdf, tutorial, book, practice, unknown
+                video, documentation, pdf, tutorial, book, practice, tool, unknown
         );
 
-        assertEquals(Category.VIDEO_LECTURES,
+        assertEquals(Category.VIDEOS,
                 LearningResourcesSupport.categoryOf(video));
-        assertEquals(Category.ONLINE_COURSES,
-                LearningResourcesSupport.categoryOf(course));
-        assertEquals(Category.DOCUMENTATION,
+        assertEquals(Category.NOTES,
                 LearningResourcesSupport.categoryOf(documentation));
-        assertEquals(Category.DOCUMENTATION,
+        assertEquals(Category.NOTES,
                 LearningResourcesSupport.categoryOf(pdf));
-        assertEquals(Category.TUTORIALS,
+        assertEquals(Category.OTHERS,
                 LearningResourcesSupport.categoryOf(tutorial));
-        assertEquals(Category.BOOKS_ARTICLES,
+        assertEquals(Category.EBOOKS,
                 LearningResourcesSupport.categoryOf(book));
-        assertEquals(Category.PRACTICE_MATERIALS,
+        assertEquals(Category.PRACTICE_SITES,
                 LearningResourcesSupport.categoryOf(practice));
-        assertEquals(Category.ALL_RESOURCES,
+        assertEquals(Category.TOOLS,
+                LearningResourcesSupport.categoryOf(tool));
+        assertEquals(Category.OTHERS,
                 LearningResourcesSupport.categoryOf(unknown));
         assertEquals(List.of(unknown), LearningResourcesSupport.filterResources(
                 List.of(unknown),
-                Category.ALL_RESOURCES,
+                Category.OTHERS,
                 ""
         ));
         assertEquals(List.of(video), LearningResourcesSupport.filterResources(
                 resources,
-                Category.VIDEO_LECTURES,
+                Category.VIDEOS,
                 ""
         ));
-        assertEquals(List.of(tutorial), LearningResourcesSupport.filterResources(
+        assertEquals(List.of(practice),
+                LearningResourcesSupport.filterResources(
                 resources,
-                Category.TUTORIALS,
+                Category.PRACTICE_SITES,
                 ""
         ));
     }
@@ -124,7 +196,7 @@ class LearningResourcesSupportTest {
                 List.of(matching),
                 LearningResourcesSupport.filterResources(
                         List.of(matching, otherDocumentation, matchingCourse),
-                        Category.DOCUMENTATION,
+                        Category.NOTES,
                         "Java"
                 )
         );
@@ -221,6 +293,33 @@ class LearningResourcesSupportTest {
                 null,
                 null,
                 null,
+                null,
+                false,
+                "NOT_STARTED",
+                null
+        );
+    }
+
+    private LearningResource skillResource(
+            int id,
+            String title,
+            int skillId,
+            String skillName,
+            String category) {
+        return new LearningResource(
+                id,
+                title,
+                "COURSE",
+                "https://example.com/" + id,
+                "Description",
+                null,
+                null,
+                null,
+                null,
+                null,
+                skillId,
+                skillName,
+                category,
                 null,
                 false,
                 "NOT_STARTED",

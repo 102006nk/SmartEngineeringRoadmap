@@ -20,7 +20,6 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
-import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -28,9 +27,11 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -61,7 +62,6 @@ public class StudyTasksView {
     private final Label completedValue = new Label("0");
     private final Label pendingValue = new Label("0");
     private final Label progressValue = new Label("0%");
-    private final ProgressIndicator progressIndicator = new ProgressIndicator(0);
     private boolean requestInProgress;
     private boolean generating;
 
@@ -84,8 +84,8 @@ public class StudyTasksView {
     }
 
     private void buildView() {
-        VBox content = new VBox(18);
-        content.setPadding(new Insets(26, 30, 30, 30));
+        VBox content = new VBox(17);
+        content.setPadding(new Insets(22, 24, 24, 24));
         content.getStyleClass().addAll("page-content", "study-tasks-content");
 
         Label heading = new Label("Study Tasks");
@@ -97,22 +97,25 @@ public class StudyTasksView {
         description.setWrapText(true);
         description.getStyleClass().add("page-subtitle");
 
-        VBox headingBlock = new VBox(5, heading, description);
+        Label headingIcon = new Label("☑");
+        headingIcon.getStyleClass().add("study-task-heading-icon");
+        VBox headingBlock = new VBox(4, heading, description);
+        HBox headingRow = new HBox(14, headingIcon, headingBlock);
+        headingRow.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(headingBlock, Priority.ALWAYS);
         generateButton.getStyleClass().addAll(
                 "primary-button",
                 "study-task-generate-button"
         );
+        generateButton.setText("+ Add Task");
+        generateButton.setTooltip(new Tooltip(
+                "Generate tasks from your active learning roadmap"
+        ));
         generateButton.setOnAction(event -> generateTasks());
-        HBox pageHeader = new HBox(18, headingBlock, generateButton);
-        pageHeader.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(headingBlock, Priority.ALWAYS);
 
-        HBox summaryCards = createSummaryCards();
+        FlowPane summaryCards = createSummaryCards();
         configureTable();
 
-        Label tableHeading = new Label("Your tasks");
-        tableHeading.getStyleClass().add("study-task-table-heading");
         statusLabel.setWrapText(true);
         statusLabel.getStyleClass().addAll(
                 "body-muted",
@@ -123,38 +126,63 @@ public class StudyTasksView {
                 "study-task-refresh-button"
         );
         refreshButton.setOnAction(event -> loadTasks());
+        Button yourTasksButton = new Button("▤  Your Tasks");
+        yourTasksButton.getStyleClass().addAll(
+                "study-task-toolbar-button",
+                "study-task-toolbar-selected"
+        );
+        yourTasksButton.setOnAction(event -> loadTasks());
         Button aiStudyPlanButton = new Button("AI Study Plan");
-        aiStudyPlanButton.getStyleClass().add("secondary-button");
+        aiStudyPlanButton.getStyleClass().addAll(
+                "secondary-button",
+                "study-task-toolbar-button"
+        );
         aiStudyPlanButton.setOnAction(event ->
                 AiFeatureDialogs.showStudyPlanDialog(root, aiApi));
-        HBox tableHeader = new HBox(
-                12,
-                tableHeading,
-                statusLabel,
+        HBox toolbar = new HBox(
+                9,
+                yourTasksButton,
                 aiStudyPlanButton,
-                refreshButton
+                refreshButton,
+                createSpacer(),
+                generateButton
         );
-        tableHeader.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(statusLabel, Priority.ALWAYS);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
 
-        VBox tablePanel = new VBox(12, tableHeader, taskTable);
-        tablePanel.setPadding(new Insets(18));
+        VBox tablePanel = new VBox(9, statusLabel, taskTable);
+        tablePanel.setPadding(new Insets(14, 14, 12, 14));
         tablePanel.getStyleClass().add("study-task-table-panel");
         VBox.setVgrow(taskTable, Priority.ALWAYS);
 
-        content.getChildren().addAll(pageHeader, summaryCards, tablePanel);
+        content.getChildren().addAll(
+                headingRow,
+                summaryCards,
+                toolbar,
+                tablePanel
+        );
         ScrollPane scrollPane = new ScrollPane(content);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("study-tasks-scroll");
-        root.setCenter(scrollPane);
+        Region topWave = new Region();
+        topWave.getStyleClass().add("study-task-wave-top");
+        topWave.setMouseTransparent(true);
+        Region bottomWave = new Region();
+        bottomWave.getStyleClass().add("study-task-wave-bottom");
+        bottomWave.setMouseTransparent(true);
+        StackPane backdrop = new StackPane(topWave, bottomWave, scrollPane);
+        StackPane.setAlignment(topWave, Pos.TOP_RIGHT);
+        StackPane.setAlignment(bottomWave, Pos.BOTTOM_LEFT);
+        root.setCenter(backdrop);
     }
 
-    private HBox createSummaryCards() {
-        HBox cards = new HBox(12);
+    private FlowPane createSummaryCards() {
+        FlowPane cards = new FlowPane();
+        cards.setHgap(12);
+        cards.setVgap(12);
         cards.getStyleClass().add("study-task-summary-grid");
         cards.getChildren().addAll(
-                createStatCard("Total Tasks", totalValue, "▤", "blue"),
+                createStatCard("Total Tasks", totalValue, "▧", "blue"),
                 createStatCard("Completed", completedValue, "✓", "green"),
                 createStatCard("Pending", pendingValue, "◷", "amber"),
                 createProgressCard()
@@ -168,7 +196,10 @@ public class StudyTasksView {
             String icon,
             String accent) {
         Label iconLabel = new Label(icon);
-        iconLabel.getStyleClass().add("study-task-stat-icon");
+        iconLabel.getStyleClass().addAll(
+                "study-task-stat-icon",
+                "study-task-stat-icon-" + accent
+        );
         VBox text = new VBox(4);
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("study-task-stat-title");
@@ -178,24 +209,24 @@ public class StudyTasksView {
         HBox card = new HBox(12, iconLabel, text);
         configureStatCard(card, accent);
         card.setAlignment(Pos.CENTER_LEFT);
+        card.setPrefWidth(174);
         return card;
     }
 
     private HBox createProgressCard() {
         Label title = new Label("Progress");
         title.getStyleClass().add("study-task-stat-title");
-        progressValue.getStyleClass().add("study-task-progress-value");
-        progressIndicator.setMaxSize(42, 42);
-        progressIndicator.getStyleClass().add("study-task-progress-ring");
-        StackPane ring = new StackPane(progressIndicator, progressValue);
-        ring.setMinSize(48, 48);
-        ring.setPrefSize(48, 48);
-
-        VBox text = new VBox(4, title);
-        HBox card = new HBox(10, text, ring);
-        card.setAlignment(Pos.CENTER);
-        HBox.setHgrow(text, Priority.ALWAYS);
+        progressValue.getStyleClass().add("study-task-stat-value");
+        Label icon = new Label("▥");
+        icon.getStyleClass().addAll(
+                "study-task-stat-icon",
+                "study-task-stat-icon-purple"
+        );
+        VBox text = new VBox(4, title, progressValue);
+        HBox card = new HBox(12, icon, text);
+        card.setAlignment(Pos.CENTER_LEFT);
         configureStatCard(card, "neutral");
+        card.setPrefWidth(174);
         return card;
     }
 
@@ -204,14 +235,19 @@ public class StudyTasksView {
                 "study-task-stat-card",
                 "study-task-stat-" + accent
         );
-        card.setMinWidth(128);
-        card.setPrefWidth(168);
+        card.setMinWidth(150);
         card.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(card, Priority.ALWAYS);
+    }
+
+    private Region createSpacer() {
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        return spacer;
     }
 
     private void configureTable() {
         taskTable.getStyleClass().add("study-task-table");
+        taskTable.setFixedCellSize(54);
         taskTable.setPlaceholder(emptyState(
                 "No study tasks yet. Generate tasks from your active roadmap."
         ));
@@ -220,7 +256,36 @@ public class StudyTasksView {
         title.setCellValueFactory(cell ->
                 new SimpleStringProperty(cell.getValue().taskTitle())
         );
-        title.setPrefWidth(165);
+        title.setCellFactory(column -> new TableCell<>() {
+            private final Label icon = new Label("▤");
+            private final Label taskTitle = new Label();
+            private final HBox row = new HBox(10, icon, taskTitle);
+
+            {
+                icon.getStyleClass().add("study-task-row-icon");
+                taskTitle.getStyleClass().add("study-task-row-title");
+                taskTitle.setMaxWidth(Double.MAX_VALUE);
+                taskTitle.setTextOverrun(
+                        javafx.scene.control.OverrunStyle.ELLIPSIS
+                );
+                HBox.setHgrow(taskTitle, Priority.ALWAYS);
+                row.setAlignment(Pos.CENTER_LEFT);
+            }
+
+            @Override
+            protected void updateItem(String value, boolean empty) {
+                super.updateItem(value, empty);
+                if (empty || value == null) {
+                    setGraphic(null);
+                    setTooltip(null);
+                    return;
+                }
+                taskTitle.setText(value);
+                setGraphic(row);
+                setTooltip(new Tooltip(value));
+            }
+        });
+        title.setPrefWidth(178);
 
         TableColumn<StudyTask, String> description =
                 new TableColumn<>("Description");
@@ -257,7 +322,29 @@ public class StudyTasksView {
         due.setCellValueFactory(cell -> new SimpleStringProperty(
                 StudyTasksSupport.formatDueDate(cell.getValue())
         ));
-        due.setPrefWidth(145);
+        due.setCellFactory(column -> new TableCell<>() {
+            private final Label icon = new Label("▦");
+            private final Label dueDate = new Label();
+            private final HBox row = new HBox(7, icon, dueDate);
+
+            {
+                icon.getStyleClass().add("study-task-calendar-icon");
+                dueDate.getStyleClass().add("study-task-due-date");
+                row.setAlignment(Pos.CENTER_LEFT);
+            }
+
+            @Override
+            protected void updateItem(String value, boolean empty) {
+                super.updateItem(value, empty);
+                if (empty || value == null) {
+                    setGraphic(null);
+                    return;
+                }
+                dueDate.setText(value);
+                setGraphic(row);
+            }
+        });
+        due.setPrefWidth(158);
 
         TableColumn<StudyTask, String> status = new TableColumn<>("Status");
         status.setCellValueFactory(cell -> new SimpleStringProperty(
@@ -288,10 +375,20 @@ public class StudyTasksView {
 
         TableColumn<StudyTask, Void> actions = new TableColumn<>("Action");
         actions.setCellFactory(column -> new TableCell<>() {
-            private final MenuButton menu = new MenuButton("⋯");
+            private final MenuButton menu = new MenuButton("⌄");
+            private final Button startButton = new Button("▶");
+            private final HBox controls = new HBox(5, startButton, menu);
 
             {
                 menu.getStyleClass().add("study-task-action-menu");
+                startButton.getStyleClass().add("study-task-play-button");
+                controls.setAlignment(Pos.CENTER_RIGHT);
+                startButton.setOnAction(event -> {
+                    StudyTask task = getTableRow().getItem();
+                    if (task != null) {
+                        updateStatus(task, "IN_PROGRESS");
+                    }
+                });
             }
 
             @Override
@@ -300,9 +397,15 @@ public class StudyTasksView {
                 StudyTask task = empty ? null : getTableRow().getItem();
                 menu.getItems().setAll(actionItems(task));
                 menu.setDisable(requestInProgress || menu.getItems().isEmpty());
-                setGraphic(task == null || menu.getItems().isEmpty()
-                        ? null
-                        : menu);
+                boolean canStart = task != null
+                        && "PENDING".equals(
+                                StudyTasksSupport.normalizedStatus(task.status())
+                        );
+                startButton.setDisable(requestInProgress || !canStart);
+                startButton.setTooltip(new Tooltip(canStart
+                        ? "Start this task"
+                        : "Task is not pending"));
+                setGraphic(task == null ? null : controls);
             }
 
             private List<MenuItem> actionItems(StudyTask task) {
@@ -338,7 +441,7 @@ public class StudyTasksView {
                 return items;
             }
         });
-        actions.setPrefWidth(82);
+        actions.setPrefWidth(96);
 
         taskTable.getColumns().setAll(List.of(
                 title,
@@ -519,16 +622,13 @@ public class StudyTasksView {
         completedValue.setText(Integer.toString(summary.completed()));
         pendingValue.setText(Integer.toString(summary.pending()));
         progressValue.setText(summary.progressPercent() + "%");
-        progressIndicator.setProgress(summary.progressPercent() / 100.0);
     }
 
     private void setBusy(boolean busy) {
         requestInProgress = busy;
         refreshButton.setDisable(busy);
         generateButton.setDisable(busy);
-        generateButton.setText(generating
-                ? "Generating..."
-                : "+ Generate Tasks");
+        generateButton.setText(generating ? "Generating..." : "+ Add Task");
         taskTable.refresh();
     }
 

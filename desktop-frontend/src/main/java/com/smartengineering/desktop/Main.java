@@ -12,17 +12,25 @@ import com.smartengineering.desktop.service.ThemeSupport;
 
 import javafx.application.Platform;
 import javafx.application.Application;
+import javafx.animation.PauseTransition;
 import javafx.geometry.Rectangle2D;
+import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.util.Optional;
 import java.util.Objects;
+import java.time.Instant;
+import java.util.concurrent.TimeoutException;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class Main extends Application {
@@ -35,6 +43,9 @@ public class Main extends Application {
     private final AuthSessionStore sessionStore = new AuthSessionStore();
     private AuthSession activeSession;
     private boolean logoutInProgress;
+    private PauseTransition sessionExpiryTimer;
+    private StoredSession pendingStoredSession;
+    private boolean restoreInProgress;
 
     @Override
     public void start(Stage stage) {
@@ -58,13 +69,9 @@ public class Main extends Application {
         }
 
         if (storedSession.isPresent()) {
+            pendingStoredSession = storedSession.get();
             showRestoringSession();
-            authService.restoreSession(storedSession.get())
-                    .whenComplete((session, error) ->
-                            Platform.runLater(() ->
-                                    finishSessionRestore(session, error)
-                            )
-                    );
+            restoreSavedSession(pendingStoredSession);
         } else {
             showLogin();
         }
@@ -109,6 +116,56 @@ public class Main extends Application {
         stage.setScene(scene);
     }
 
+    private void restoreSavedSession(StoredSession storedSession) {
+        if (restoreInProgress) {
+            return;
+        }
+        restoreInProgress = true;
+        showRestoringSession();
+        authService.restoreSession(storedSession)
+                .whenComplete((session, error) ->
+                        Platform.runLater(() -> {
+                            restoreInProgress = false;
+                            finishSessionRestore(session, error);
+                        })
+                );
+    }
+
+    private void showRestoreError(Throwable error) {
+        Throwable cause = rootCause(error);
+        Label title = new Label("Could not verify your saved session");
+        title.getStyleClass().add("page-title");
+        Label message = new Label(
+                cause instanceof TimeoutException
+                        ? "The backend did not respond before the restore timeout."
+                        : cause.getMessage() == null
+                                ? "The backend connection failed. Check your connection and retry."
+                                : cause.getMessage()
+        );
+        message.setWrapText(true);
+        message.getStyleClass().add("body-muted");
+        Button retry = new Button("Retry");
+        retry.getStyleClass().add("primary-button");
+        retry.setOnAction(event -> {
+            if (pendingStoredSession != null) {
+                restoreSavedSession(pendingStoredSession);
+            }
+        });
+        Button signIn = new Button("Sign in");
+        signIn.getStyleClass().add("secondary-button");
+        signIn.setOnAction(event -> showLogin());
+        HBox actions = new HBox(10, retry, signIn);
+        actions.setAlignment(Pos.CENTER);
+        VBox content = new VBox(14, title, message, actions);
+        content.setAlignment(Pos.CENTER);
+        content.setMaxWidth(520);
+        StackPane root = new StackPane(content);
+        root.getStyleClass().add("login-root");
+        Scene scene = new Scene(root, 560, 620);
+        applyTheme(scene);
+        stage.setScene(scene);
+    }
+
     private void finishSessionRestore(AuthSession session, Throwable error) {
         if (error == null) {
             showDashboard(session);
@@ -116,8 +173,8 @@ public class Main extends Application {
         }
 
         Throwable cause = rootCause(error);
-        showLogin();
         if (cause instanceof AuthenticationApiService.InvalidSessionException) {
+            showLogin();
             try {
                 sessionStore.clear();
             } catch (RuntimeException storageError) {
@@ -131,42 +188,62 @@ public class Main extends Application {
             return;
         }
 
-        showSessionAlert(
-                Alert.AlertType.WARNING,
-                "Could not verify saved session",
-                "The saved session was kept. Check the backend connection and restart the app to retry."
-        );
+        showRestoreError(error);
     }
 
     private void showDashboard(AuthSession session) {
-        DashboardDestination destination = dashboardDestination(session);
-        if (destination == DashboardDestination.UNSUPPORTED) {
+        try {
+            DashboardDestination destination = dashboardDestination(session);
+            if (destination == DashboardDestination.UNSUPPORTED) {
+                showSessionAlert(
+                        Alert.AlertType.ERROR,
+                        "Account role unavailable",
+                        "This account cannot access a dashboard."
+                );
+                return;
+            }
+
+            activeSession = session;
+            Parent dashboardView = destination == DashboardDestination.ADMIN
+                    ? new ModernAdminDashboardView(
+                            session,
+                            () -> logout(session)
+                    ).getView()
+                    : new DashboardView(
+                            session,
+                            () -> logout(session)
+                    ).getView();
+            Rectangle2D visibleBounds =
+                    Screen.getPrimary().getVisualBounds();
+            double width = Math.min(1240, visibleBounds.getWidth());
+            double height = Math.min(800, visibleBounds.getHeight());
+            stage.setMinWidth(Math.min(950, visibleBounds.getWidth()));
+            stage.setMinHeight(Math.min(650, visibleBounds.getHeight()));
+            Scene scene = new Scene(dashboardView, width, height);
+            applyDashboardTheme(scene, session.userId());
+            stage.setScene(scene);
+            stage.show();
+            stage.setMaximized(true);
+            stage.toFront();
+            stage.requestFocus();
+            scheduleSessionExpiry(session);
+        } catch (RuntimeException exception) {
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Could not open the dashboard after authentication.",
+                    exception
+            );
+            showLogin();
             showSessionAlert(
                     Alert.AlertType.ERROR,
-                    "Account role unavailable",
-                    "This account cannot access a dashboard."
+                    "Dashboard could not open",
+                    exception.getMessage() == null
+                            ? "The dashboard failed during startup. "
+                                    + "Check the application log and retry."
+                            : exception.getMessage()
             );
             return;
         }
-
-        activeSession = session;
-        Parent dashboardView = destination == DashboardDestination.ADMIN
-                ? new ModernAdminDashboardView(session, () -> logout(session))
-                        .getView()
-                : new DashboardView(session, () -> logout(session))
-                        .getView();
-        Rectangle2D visibleBounds = Screen.getPrimary().getVisualBounds();
-        double width = Math.min(1240, visibleBounds.getWidth());
-        double height = Math.min(800, visibleBounds.getHeight());
-        stage.setMinWidth(Math.min(950, visibleBounds.getWidth()));
-        stage.setMinHeight(Math.min(650, visibleBounds.getHeight()));
-        Scene scene = new Scene(dashboardView, width, height);
-        applyDashboardTheme(scene, session.userId());
-        stage.setScene(scene);
-        stage.show();
-        stage.setMaximized(true);
-        stage.toFront();
-        stage.requestFocus();
         try {
             sessionStore.save(session);
         } catch (RuntimeException exception) {
@@ -210,6 +287,7 @@ public class Main extends Application {
                     if (activeSession == session) {
                         activeSession = null;
                     }
+                    cancelSessionExpiry();
                     showLogin();
                     try {
                         sessionStore.clear();
@@ -217,6 +295,46 @@ public class Main extends Application {
                         showSessionStorageError(exception);
                     }
                 })
+        );
+    }
+
+    private void scheduleSessionExpiry(AuthSession session) {
+        cancelSessionExpiry();
+        long delayMillis = Math.max(
+                0,
+                session.expiresAt().toEpochMilli()
+                        - Instant.now().toEpochMilli()
+        );
+        sessionExpiryTimer = new PauseTransition(
+                javafx.util.Duration.millis(delayMillis)
+        );
+        sessionExpiryTimer.setOnFinished(event -> expireSession(session));
+        sessionExpiryTimer.play();
+    }
+
+    private void cancelSessionExpiry() {
+        if (sessionExpiryTimer != null) {
+            sessionExpiryTimer.stop();
+            sessionExpiryTimer = null;
+        }
+    }
+
+    private void expireSession(AuthSession session) {
+        if (activeSession != session) {
+            return;
+        }
+        activeSession = null;
+        cancelSessionExpiry();
+        showLogin();
+        try {
+            sessionStore.clear();
+        } catch (RuntimeException exception) {
+            showSessionStorageError(exception);
+        }
+        showSessionAlert(
+                Alert.AlertType.INFORMATION,
+                "Sign in required",
+                "Your session expired. Please sign in again to continue."
         );
     }
 

@@ -23,7 +23,8 @@ public class RoadmapDAO {
             """;
 
     private static final String FIND_ITEMS_FOR_USER = """
-            SELECT ri.roadmap_id, ri.item_title, ri.item_description,
+            SELECT ri.roadmap_id, ri.item_id AS roadmap_item_id, ri.item_title,
+                   ri.item_description,
                    ri.sequence_order, ri.status, ri.target_date,
                    s.skill_id, s.skill_name, s.skill_category,
                    s.description AS skill_description
@@ -73,6 +74,7 @@ public class RoadmapDAO {
                     return new RoadmapItemRow(
                             resultSet.getInt("roadmap_id"),
                             new RoadmapResponse.Item(
+                                    resultSet.getInt("roadmap_item_id"),
                                     resultSet.getString("item_title"),
                                     resultSet.getString("item_description"),
                                     resultSet.getInt("sequence_order"),

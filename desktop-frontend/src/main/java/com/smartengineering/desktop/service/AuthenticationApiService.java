@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 
 public class AuthenticationApiService {
 
@@ -121,6 +122,7 @@ public class AuthenticationApiService {
                         request,
                         HttpResponse.BodyHandlers.ofString()
                 )
+                .orTimeout(20, TimeUnit.SECONDS)
                 .thenApply(response -> {
                     if (response.statusCode() == 401) {
                         throw new CompletionException(
@@ -145,13 +147,25 @@ public class AuthenticationApiService {
                         );
                     } catch (IOException | RuntimeException exception) {
                         throw new CompletionException(
-                                new IOException(
-                                        "The saved authentication response was invalid.",
-                                        exception
-                                )
+                                new InvalidSessionException()
                         );
                     }
                 });
+    }
+
+    public static boolean isInvalidSessionError(Throwable error) {
+        Throwable cause = error;
+        while (cause != null) {
+            if (cause instanceof InvalidSessionException) {
+                return true;
+            }
+            Throwable next = cause.getCause();
+            if (next == cause) {
+                break;
+            }
+            cause = next;
+        }
+        return false;
     }
 
     public CompletableFuture<Void> logout(AuthSession session) {
@@ -571,8 +585,8 @@ public class AuthenticationApiService {
 
     public static final class InvalidSessionException extends IOException {
 
-        private InvalidSessionException() {
-            super("The saved session has expired or is no longer valid.");
+        public InvalidSessionException() {
+            super("Your session has expired or is no longer valid. Please sign in again.");
         }
     }
 

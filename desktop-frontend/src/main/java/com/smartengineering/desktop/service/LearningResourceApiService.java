@@ -29,12 +29,29 @@ public class LearningResourceApiService {
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
     private final AuthSession session;
+    private final URI baseUri;
+    private final Duration requestTimeout;
 
     public LearningResourceApiService(AuthSession session) {
+        this(
+                session,
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .build(),
+                BASE_URI,
+                REQUEST_TIMEOUT
+        );
+    }
+
+    LearningResourceApiService(
+            AuthSession session,
+            HttpClient httpClient,
+            URI baseUri,
+            Duration requestTimeout) {
         this.session = java.util.Objects.requireNonNull(session);
-        httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = java.util.Objects.requireNonNull(httpClient);
+        this.baseUri = java.util.Objects.requireNonNull(baseUri);
+        this.requestTimeout = java.util.Objects.requireNonNull(requestTimeout);
         objectMapper = new ObjectMapper();
     }
 
@@ -108,8 +125,8 @@ public class LearningResourceApiService {
 
     private HttpRequest.Builder requestBuilder(String path) {
         return HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URI + path))
-                .timeout(REQUEST_TIMEOUT)
+                .uri(URI.create(baseUri + path))
+                .timeout(requestTimeout)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .header(
@@ -119,6 +136,11 @@ public class LearningResourceApiService {
     }
 
     private void requireSuccess(HttpResponse<String> response) {
+        if (response.statusCode() == 401) {
+            throw new CompletionException(
+                    new AuthenticationApiService.InvalidSessionException()
+            );
+        }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw new CompletionException(new IOException(
                     "Learning resource API request failed. HTTP status: "

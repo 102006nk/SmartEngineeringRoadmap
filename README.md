@@ -44,10 +44,15 @@ local MySQL instance and start Spring Boot:
 $env:ROADMAP_DB_URL = "jdbc:mysql://localhost:3306/smart_engineering_roadmap"
 $env:ROADMAP_DB_USERNAME = "<database-user>"
 $env:ROADMAP_DB_PASSWORD = "<database-password>"
+# Optional; defaults to 8080.
+# $env:SERVER_PORT = "8081"
 mvn -f backend\pom.xml spring-boot:run
 ```
 
 Replace the placeholders locally; do not save real values in tracked files.
+If you select a port other than 8080, set `$env:ROADMAP_API_URL` to
+`http://localhost:<port>` in the desktop client's PowerShell window before
+launching it.
 
 ## Start the JavaFX desktop client
 

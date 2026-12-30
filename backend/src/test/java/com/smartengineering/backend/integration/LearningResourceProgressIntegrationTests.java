@@ -9,6 +9,7 @@ import java.net.http.HttpResponse;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -67,6 +68,49 @@ class LearningResourceProgressIntegrationTests
                 """
         );
         assertEquals(200, update.statusCode());
+        JsonNode courseProgress = readJson(update.body());
+        assertTrue(courseProgress.path("lastAccessed").isTextual());
+        assertFalse(courseProgress.path("lastAccessed").asText().isBlank());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*) FROM student_resource_progress
+                        WHERE user_id = ? AND resource_id = ?
+                          AND last_accessed IS NOT NULL
+                        """,
+                        Integer.class,
+                        owner.userId(),
+                        courseId
+                )
+        );
+
+        HttpResponse<String> documentationUpdate = send(
+                owner.token(),
+                "PUT",
+                ownerPath + "/" + documentationId + "/progress",
+                """
+                {"isBookmarked":false,"completionStatus":"IN_PROGRESS"}
+                """
+        );
+        assertEquals(200, documentationUpdate.statusCode());
+        assertFalse(readJson(documentationUpdate.body())
+                .path("lastAccessed")
+                .asText()
+                .isBlank());
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*) FROM student_resource_progress
+                        WHERE user_id = ? AND resource_id = ?
+                          AND last_accessed IS NOT NULL
+                        """,
+                        Integer.class,
+                        owner.userId(),
+                        documentationId
+                )
+        );
 
         JsonNode updatedCourse = findResource(
                 readJson(send(owner.token(), "GET", ownerPath, null).body()),
@@ -112,7 +156,7 @@ class LearningResourceProgressIntegrationTests
         );
         assertEquals(200, ownerProgress.statusCode());
         assertEquals(
-                1,
+                2,
                 readJson(ownerProgress.body()).path("totalItems").asInt()
         );
         assertEquals(

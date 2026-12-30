@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.Roadmap;
+import com.smartengineering.desktop.model.SkillNavigationContext;
 
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,51 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class LearningRoadmapSupportTest {
+
+    @Test
+    void createsNavigationContextWithActualStepAndSkillValues() {
+        Roadmap.Item item = new Roadmap.Item(
+                42,
+                "Learn React",
+                "Build components",
+                3,
+                "PENDING",
+                null,
+                new Roadmap.Skill(
+                        15,
+                        "React",
+                        "Programming",
+                        "React skill description"
+                )
+        );
+
+        SkillNavigationContext context =
+                LearningRoadmapSupport.createSkillContext(item);
+
+        assertEquals(42, context.stepId());
+        assertEquals(15, context.skillId());
+        assertEquals("React", context.skillName());
+        assertEquals("Programming", context.category());
+        assertEquals("React skill description", context.description());
+    }
+
+    @Test
+    void usesStepDescriptionWhenSkillDescriptionIsMissing() {
+        Roadmap.Item item = new Roadmap.Item(
+                42,
+                "Learn React",
+                "Build components",
+                3,
+                "PENDING",
+                null,
+                new Roadmap.Skill(15, "React", "Programming", " ")
+        );
+
+        assertEquals(
+                "Build components",
+                LearningRoadmapSupport.createSkillContext(item).description()
+        );
+    }
 
     @Test
     void progressUsesReturnedStepStatusesAndCountsUnknownAsRemaining() {

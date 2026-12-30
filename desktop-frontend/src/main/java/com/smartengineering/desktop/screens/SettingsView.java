@@ -24,11 +24,14 @@ import javafx.scene.control.Labeled;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Toggle;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -89,6 +92,8 @@ public class SettingsView {
     private final Button saveButton = new Button();
     private Label panelTitle;
     private Label panelDescription;
+    private HBox panelHeading;
+    private Label panelIcon;
 
     private UserPreferences savedPreferences;
     private Category selectedCategory = Category.GENERAL;
@@ -505,6 +510,12 @@ public class SettingsView {
         subtitle.getStyleClass().add("page-subtitle");
         VBox pageHeading = new VBox(5, title, subtitle);
         pageHeading.getStyleClass().add("settings-heading");
+        Label pageIcon = new Label("⚙");
+        pageIcon.setAccessibleText("Settings");
+        pageIcon.getStyleClass().add("settings-page-icon");
+        HBox pageHeader = new HBox(14, pageIcon, pageHeading);
+        pageHeader.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(pageHeading, Priority.ALWAYS);
 
         VBox categories = new VBox(5);
         categories.getStyleClass().add("settings-category-panel");
@@ -528,13 +539,17 @@ public class SettingsView {
         );
         panelDescription.setWrapText(true);
         panelDescription.getStyleClass().add("settings-panel-description");
+        panelIcon = new Label(Category.GENERAL.icon());
+        panelIcon.getStyleClass().add("settings-detail-icon");
+        panelHeading = new HBox(10, panelIcon, panelTitle);
+        panelHeading.setAlignment(Pos.CENTER_LEFT);
         VBox detailCard = new VBox(12);
         detailCard.setPadding(new Insets(16));
         detailCard.getStyleClass().add("settings-detail-panel");
         detailPanel.setFillWidth(true);
         detailPanel.setMaxWidth(Double.MAX_VALUE);
         detailPanel.getChildren().addAll(
-                panelTitle,
+                panelHeading,
                 panelDescription,
                 categoryPanels.get(Category.GENERAL),
                 createSaveFooter()
@@ -564,7 +579,7 @@ public class SettingsView {
         );
         setResponsiveLayout(layout, categories, detailCard, 1100);
 
-        content.getChildren().addAll(pageHeading, layout);
+        content.getChildren().addAll(pageHeader, layout);
         selectCategory(Category.GENERAL);
         refreshLocalizedText();
     }
@@ -601,32 +616,62 @@ public class SettingsView {
         panel.getStyleClass().add("settings-category-content");
         switch (category) {
             case GENERAL -> {
-                GridPane form = new GridPane();
-                form.setHgap(16);
-                form.setVgap(16);
                 Label languageLabel = localized(new Label(), Key.LANGUAGE);
                 Label themeLabel = localized(new Label(), Key.THEME);
                 languageLabel.getStyleClass().add("settings-field-label");
                 themeLabel.getStyleClass().add("settings-field-label");
-                form.addRow(0, languageLabel, languageSelector);
-                form.addRow(1, themeLabel, generalThemeSelector);
-                GridPane.setHgrow(languageSelector, Priority.ALWAYS);
-                GridPane.setHgrow(generalThemeSelector, Priority.ALWAYS);
-                panel.getChildren().addAll(
-                        form,
-                        generalNotificationsToggle,
-                        learningTipsToggle,
-                        localized(
-                                new Label(),
-                                Key.NOTIFICATIONS_EXPLANATION
-                        )
+                VBox languageField = new VBox(
+                        7,
+                        createFieldCaption("🌐", languageLabel),
+                        languageSelector
                 );
-                ((Label) panel.getChildren().get(
-                        panel.getChildren().size() - 1
-                )).setWrapText(true);
-                panel.getChildren().get(
-                        panel.getChildren().size() - 1
-                ).getStyleClass().add("settings-note");
+                VBox themeField = new VBox(
+                        7,
+                        createFieldCaption("◐", themeLabel),
+                        generalThemeSelector
+                );
+                languageSelector.setMaxWidth(Double.MAX_VALUE);
+                generalThemeSelector.setMaxWidth(Double.MAX_VALUE);
+
+                HBox notificationsRow = createToggleRow(
+                        generalNotificationsToggle
+                );
+                HBox learningTipsRow = createToggleRow(learningTipsToggle);
+                Label infoIcon = new Label("ⓘ");
+                infoIcon.getStyleClass().add("settings-info-icon");
+                Label infoText = localized(
+                        new Label(),
+                        Key.NOTIFICATIONS_EXPLANATION
+                );
+                infoText.setWrapText(true);
+                infoText.getStyleClass().add("settings-info-copy");
+                HBox infoBanner = new HBox(10, infoIcon, infoText);
+                infoBanner.setAlignment(Pos.CENTER_LEFT);
+                infoBanner.getStyleClass().add("settings-info-banner");
+
+                VBox preferences = new VBox(
+                        13,
+                        languageField,
+                        themeField,
+                        notificationsRow,
+                        learningTipsRow,
+                        infoBanner
+                );
+                preferences.getStyleClass().add("settings-general-controls");
+                HBox.setHgrow(preferences, Priority.ALWAYS);
+                VBox illustration = createSettingsIllustration();
+                HBox generalLayout = new HBox(18, preferences, illustration);
+                generalLayout.setAlignment(Pos.TOP_LEFT);
+                generalLayout.getStyleClass().add("settings-general-layout");
+                panel.widthProperty().addListener(
+                        (observable, oldWidth, newWidth) -> {
+                            boolean showIllustration =
+                                    newWidth.doubleValue() >= 520;
+                            illustration.setVisible(showIllustration);
+                            illustration.setManaged(showIllustration);
+                        }
+                );
+                panel.getChildren().add(generalLayout);
             }
             case NOTIFICATIONS -> {
                 Label explanation = localized(
@@ -637,10 +682,10 @@ public class SettingsView {
                 explanation.getStyleClass().add("settings-note");
                 panel.getChildren().addAll(
                         explanation,
-                        notificationEnabledToggle,
-                        taskRemindersToggle,
-                        scheduleRemindersToggle,
-                        progressNotificationsToggle
+                        createToggleRow(notificationEnabledToggle),
+                        createToggleRow(taskRemindersToggle),
+                        createToggleRow(scheduleRemindersToggle),
+                        createToggleRow(progressNotificationsToggle)
                 );
             }
             case APPEARANCE -> {
@@ -677,7 +722,7 @@ public class SettingsView {
                         options,
                         autoNote,
                         fontSizeRow,
-                        boldTextToggle
+                        createToggleRow(boldTextToggle)
                 );
             }
             case ACCOUNT -> {
@@ -731,6 +776,95 @@ public class SettingsView {
         return panel;
     }
 
+    private HBox createFieldCaption(String iconText, Label label) {
+        Label icon = new Label(iconText);
+        icon.getStyleClass().add("settings-field-icon");
+        HBox caption = new HBox(8, icon, label);
+        caption.setAlignment(Pos.CENTER_LEFT);
+        return caption;
+    }
+
+    private HBox createToggleRow(CheckBox preference) {
+        ToggleButton toggle = new ToggleButton();
+        toggle.textProperty().bind(preference.textProperty());
+        toggle.selectedProperty().bindBidirectional(
+                preference.selectedProperty()
+        );
+        toggle.disableProperty().bind(preference.disableProperty());
+        toggle.setMaxWidth(Double.MAX_VALUE);
+        toggle.setAlignment(Pos.CENTER_LEFT);
+        toggle.getStyleClass().add("settings-toggle-switch");
+
+        Region track = new Region();
+        track.getStyleClass().add("settings-switch-track");
+        Region thumb = new Region();
+        thumb.getStyleClass().add("settings-switch-thumb");
+        StackPane switchGraphic = new StackPane(track, thumb);
+        switchGraphic.setMinSize(40, 22);
+        switchGraphic.setPrefSize(40, 22);
+        switchGraphic.setMaxSize(40, 22);
+        switchGraphic.getStyleClass().add("settings-switch-graphic");
+        toggle.setGraphic(switchGraphic);
+
+        Runnable syncSwitchGraphic = () -> {
+            boolean selected = toggle.isSelected();
+            track.getStyleClass().remove("settings-switch-track-selected");
+            if (selected) {
+                track.getStyleClass().add("settings-switch-track-selected");
+            }
+            StackPane.setAlignment(
+                    thumb,
+                    selected ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT
+            );
+        };
+        toggle.selectedProperty().addListener(
+                (observable, oldValue, newValue) -> syncSwitchGraphic.run()
+        );
+        syncSwitchGraphic.run();
+
+        HBox row = new HBox(toggle);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("settings-toggle-row");
+        HBox.setHgrow(toggle, Priority.ALWAYS);
+        return row;
+    }
+
+    private VBox createSettingsIllustration() {
+        Label orbit = new Label();
+        orbit.getStyleClass().add("settings-illustration-orbit");
+        Label gear = new Label("⚙");
+        gear.getStyleClass().add("settings-illustration-gear");
+        Label languageBadge = new Label("◎");
+        Label appearanceBadge = new Label("◐");
+        Label preferenceBadge = new Label("✓");
+        languageBadge.getStyleClass().add("settings-illustration-badge");
+        appearanceBadge.getStyleClass().add("settings-illustration-badge");
+        preferenceBadge.getStyleClass().add("settings-illustration-badge");
+
+        StackPane artwork = new StackPane(
+                orbit,
+                gear,
+                languageBadge,
+                appearanceBadge,
+                preferenceBadge
+        );
+        artwork.setMinSize(190, 190);
+        artwork.setPrefSize(205, 205);
+        artwork.setMaxSize(205, 205);
+        artwork.setPadding(new Insets(14));
+        StackPane.setAlignment(languageBadge, Pos.TOP_LEFT);
+        StackPane.setAlignment(appearanceBadge, Pos.TOP_RIGHT);
+        StackPane.setAlignment(preferenceBadge, Pos.BOTTOM_RIGHT);
+
+        VBox illustration = new VBox(artwork);
+        illustration.setAlignment(Pos.CENTER);
+        illustration.setMinWidth(165);
+        illustration.setPrefWidth(205);
+        illustration.setMaxWidth(220);
+        illustration.getStyleClass().add("settings-illustration");
+        return illustration;
+    }
+
     private void addAccountField(VBox panel, Key labelKey, String value) {
         VBox field = new VBox(4);
         Label fieldName = localized(new Label(), labelKey);
@@ -763,10 +897,11 @@ public class SettingsView {
                 button.getStyleClass().add("settings-category-selected");
             }
         });
+        panelIcon.setText(category.icon());
         panelTitle.setText(text(categoryKey(category)));
         panelDescription.setText(text(descriptionKey(category)));
         detailPanel.getChildren().setAll(
-                panelTitle,
+                panelHeading,
                 panelDescription,
                 categoryPanels.get(category),
                 detailPanel.getChildren().get(detailPanel.getChildren().size() - 1)

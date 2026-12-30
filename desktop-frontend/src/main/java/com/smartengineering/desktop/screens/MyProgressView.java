@@ -24,9 +24,11 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
@@ -47,9 +49,10 @@ public class MyProgressView {
     private final Label overallValue = new Label("Loading...");
     private final Label tasksDoneValue = new Label("Loading...");
     private final Label streakValue = new Label("Not tracked");
-    private final ProgressIndicator overallIndicator =
-            new ProgressIndicator(0);
-    private final Label overallIndicatorValue = new Label("—");
+    private final Label streakSummaryNote = new Label("Loading study activity...");
+    private final Label learningHoursValue = new Label("Unavailable");
+    private final Label streakDetailValue = new Label("Loading...");
+    private final Label streakDetailNote = new Label("Loading study activity...");
     private final StackPane chartContent = new StackPane();
     private final VBox overviewSkillList = new VBox(10);
     private final VBox fullSkillList = new VBox(10);
@@ -89,8 +92,8 @@ public class MyProgressView {
     }
 
     private void buildView() {
-        VBox page = new VBox(18);
-        page.setPadding(new Insets(26, 30, 30, 30));
+        VBox page = new VBox(17);
+        page.setPadding(new Insets(22, 24, 24, 24));
         page.getStyleClass().add("my-progress-content");
 
         Label heading = new Label("My Progress");
@@ -100,15 +103,16 @@ public class MyProgressView {
         );
         subtitle.setWrapText(true);
         subtitle.getStyleClass().add("page-subtitle");
-        VBox headingBlock = new VBox(5, heading, subtitle);
+        Label headingIcon = new Label("▥");
+        headingIcon.getStyleClass().add("my-progress-page-icon");
+        VBox headingBlock = new VBox(4, heading, subtitle);
         HBox.setHgrow(headingBlock, Priority.ALWAYS);
-
         refreshButton.getStyleClass().addAll(
                 "secondary-button",
                 "my-progress-refresh-button"
         );
         refreshButton.setOnAction(event -> loadAll());
-        HBox header = new HBox(16, headingBlock, refreshButton);
+        HBox header = new HBox(14, headingIcon, headingBlock, refreshButton);
         header.setAlignment(Pos.CENTER_LEFT);
 
         VBox overview = createOverviewTab();
@@ -120,16 +124,25 @@ public class MyProgressView {
         HBox tabs = new HBox(8);
         tabs.getStyleClass().add("my-progress-tabs");
         ToggleGroup tabGroup = new ToggleGroup();
-        addTab(tabs, tabGroup, "Overview", overview, tabContent, true);
-        addTab(tabs, tabGroup, "Skills", skills, tabContent, false);
-        addTab(tabs, tabGroup, "Achievements", achievements, tabContent, false);
+        addTab(tabs, tabGroup, "⌂", "Overview", overview, tabContent, true);
+        addTab(tabs, tabGroup, "✦", "Skills", skills, tabContent, false);
+        addTab(tabs, tabGroup, "◇", "Achievements", achievements, tabContent, false);
 
         page.getChildren().addAll(header, tabs, tabContent);
         ScrollPane scrollPane = new ScrollPane(page);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("my-progress-scroll");
-        root.setCenter(scrollPane);
+        Region topWave = new Region();
+        topWave.getStyleClass().add("my-progress-wave-top");
+        topWave.setMouseTransparent(true);
+        Region bottomWave = new Region();
+        bottomWave.getStyleClass().add("my-progress-wave-bottom");
+        bottomWave.setMouseTransparent(true);
+        StackPane backdrop = new StackPane(topWave, bottomWave, scrollPane);
+        StackPane.setAlignment(topWave, Pos.TOP_RIGHT);
+        StackPane.setAlignment(bottomWave, Pos.BOTTOM_LEFT);
+        root.setCenter(backdrop);
     }
 
     private VBox createOverviewTab() {
@@ -141,32 +154,38 @@ public class MyProgressView {
                 "body-muted",
                 "my-progress-message"
         );
-        HBox summaryCards = new HBox(
-                14,
+        FlowPane summaryCards = new FlowPane();
+        summaryCards.setHgap(12);
+        summaryCards.setVgap(12);
+        summaryCards.getChildren().addAll(
                 createOverallCard(),
                 createTasksDoneCard(),
-                createStreakCard()
+                createStreakCard(),
+                createLearningHoursCard()
         );
-        for (javafx.scene.Node card : summaryCards.getChildren()) {
-            HBox.setHgrow(card, Priority.ALWAYS);
-        }
 
         VBox chartPanel = createChartPanel();
         VBox skillsPanel = createTopSkillsPanel();
+        VBox sideColumn = new VBox(14, createStreakPanel(), skillsPanel);
+        sideColumn.setMinWidth(0);
         GridPane details = new GridPane();
-        details.setHgap(16);
-        details.setVgap(16);
-        ColumnConstraints chartColumn = new ColumnConstraints();
-        chartColumn.setPercentWidth(66);
-        chartColumn.setHgrow(Priority.ALWAYS);
-        ColumnConstraints skillsColumn = new ColumnConstraints();
-        skillsColumn.setPercentWidth(34);
-        skillsColumn.setHgrow(Priority.ALWAYS);
-        details.getColumnConstraints().addAll(chartColumn, skillsColumn);
+        details.setHgap(14);
+        details.setVgap(14);
+        chartPanel.setMinWidth(0);
         GridPane.setHgrow(chartPanel, Priority.ALWAYS);
-        GridPane.setHgrow(skillsPanel, Priority.ALWAYS);
+        GridPane.setHgrow(sideColumn, Priority.ALWAYS);
         details.add(chartPanel, 0, 0);
-        details.add(skillsPanel, 1, 0);
+        details.add(sideColumn, 1, 0);
+        details.widthProperty().addListener(
+                (observable, oldWidth, newWidth) ->
+                        updateDetailsLayout(
+                                details,
+                                chartPanel,
+                                sideColumn,
+                                newWidth.doubleValue()
+                        )
+        );
+        updateDetailsLayout(details, chartPanel, sideColumn, 0);
 
         overview.getChildren().addAll(
                 overviewStatus,
@@ -180,22 +199,12 @@ public class MyProgressView {
         Label title = new Label("Overall Progress");
         title.getStyleClass().add("my-progress-card-title");
         overallValue.getStyleClass().add("my-progress-card-value");
-        overallIndicator.setMaxSize(48, 48);
-        overallIndicator.getStyleClass().add("my-progress-overall-indicator");
-        overallIndicatorValue.getStyleClass().add(
-                "my-progress-indicator-value"
-        );
-        StackPane indicator = new StackPane(
-                overallIndicator,
-                overallIndicatorValue
-        );
-        indicator.setMinSize(52, 52);
-        indicator.setPrefSize(52, 52);
+        Label icon = summaryIcon("◕", "purple");
         VBox text = new VBox(5, title, overallValue);
-        HBox card = new HBox(12, text, indicator);
-        configureSummaryCard(card, "blue");
-        HBox.setHgrow(text, Priority.ALWAYS);
+        HBox card = new HBox(12, icon, text);
+        configureSummaryCard(card, "purple");
         card.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(text, Priority.ALWAYS);
         return card;
     }
 
@@ -225,10 +234,9 @@ public class MyProgressView {
         Label title = new Label("Study Streak");
         title.getStyleClass().add("my-progress-card-title");
         streakValue.getStyleClass().add("my-progress-card-value-muted");
-        Label note = new Label("Consecutive study days aren't tracked.");
-        note.setWrapText(true);
-        note.getStyleClass().add("my-progress-card-note");
-        VBox text = new VBox(4, title, streakValue, note);
+        streakSummaryNote.setWrapText(true);
+        streakSummaryNote.getStyleClass().add("my-progress-card-note");
+        VBox text = new VBox(4, title, streakValue, streakSummaryNote);
         HBox card = new HBox(12, icon, text);
         configureSummaryCard(card, "amber");
         card.setAlignment(Pos.CENTER_LEFT);
@@ -236,21 +244,59 @@ public class MyProgressView {
         return card;
     }
 
+    private HBox createLearningHoursCard() {
+        Label icon = summaryIcon("◷", "blue");
+        Label title = new Label("Learning Hours");
+        title.getStyleClass().add("my-progress-card-title");
+        learningHoursValue.getStyleClass().add("my-progress-card-value-muted");
+        Label note = new Label("Study time isn't tracked.");
+        note.setWrapText(true);
+        note.getStyleClass().add("my-progress-card-note");
+        VBox text = new VBox(4, title, learningHoursValue, note);
+        HBox card = new HBox(12, icon, text);
+        configureSummaryCard(card, "blue");
+        card.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        return card;
+    }
+
+    private Label summaryIcon(String text, String accent) {
+        Label icon = new Label(text);
+        icon.getStyleClass().addAll(
+                "my-progress-card-icon",
+                "my-progress-card-icon-" + accent
+        );
+        return icon;
+    }
+
     private void configureSummaryCard(HBox card, String accent) {
         card.getStyleClass().addAll(
                 "my-progress-summary-card",
                 "my-progress-summary-" + accent
         );
-        card.setMinWidth(0);
-        card.setPrefWidth(200);
+        card.setMinWidth(170);
+        card.setPrefWidth(188);
         card.setMaxWidth(Double.MAX_VALUE);
     }
 
+    private VBox createStreakPanel() {
+        HBox title = sectionHeading("🔥", "Study Streak");
+        streakDetailValue.getStyleClass().add("my-progress-streak-value");
+        streakDetailNote.setWrapText(true);
+        streakDetailNote.getStyleClass().add("my-progress-streak-note");
+        VBox panel = new VBox(10, title, streakDetailValue, streakDetailNote);
+        panel.setPadding(new Insets(16));
+        panel.getStyleClass().addAll(
+                "my-progress-panel",
+                "my-progress-streak-panel"
+        );
+        return panel;
+    }
+
     private VBox createChartPanel() {
-        Label title = new Label("Progress Chart");
-        title.getStyleClass().add("my-progress-panel-title");
+        HBox title = sectionHeading("▥", "Progress Chart");
         Label note = new Label(
-                "Current completion by learning area; daily history isn't available."
+                "Current completion across your tracked areas. Historical values aren't available."
         );
         note.setWrapText(true);
         note.getStyleClass().add("my-progress-panel-note");
@@ -272,6 +318,47 @@ public class MyProgressView {
         chartContent.setMinHeight(255);
         VBox.setVgrow(chartContent, Priority.ALWAYS);
         return panel;
+    }
+
+    private HBox sectionHeading(String iconText, String titleText) {
+        Label icon = new Label(iconText);
+        icon.getStyleClass().add("my-progress-section-icon");
+        Label title = new Label(titleText);
+        title.getStyleClass().add("my-progress-panel-title");
+        HBox heading = new HBox(9, icon, title);
+        heading.setAlignment(Pos.CENTER_LEFT);
+        return heading;
+    }
+
+    private void updateDetailsLayout(
+            GridPane details,
+            VBox chartPanel,
+            VBox sideColumn,
+            double width) {
+        boolean narrow = width < 720;
+        details.getColumnConstraints().clear();
+        if (narrow) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(100);
+            column.setHgrow(Priority.ALWAYS);
+            details.getColumnConstraints().add(column);
+            GridPane.setConstraints(chartPanel, 0, 0);
+            GridPane.setConstraints(sideColumn, 0, 1);
+            return;
+        }
+
+        ColumnConstraints chartColumn = new ColumnConstraints();
+        chartColumn.setPercentWidth(64);
+        chartColumn.setHgrow(Priority.ALWAYS);
+        ColumnConstraints sideColumnConstraint = new ColumnConstraints();
+        sideColumnConstraint.setPercentWidth(36);
+        sideColumnConstraint.setHgrow(Priority.ALWAYS);
+        details.getColumnConstraints().addAll(
+                chartColumn,
+                sideColumnConstraint
+        );
+        GridPane.setConstraints(chartPanel, 0, 0);
+        GridPane.setConstraints(sideColumn, 1, 0);
     }
 
     private LineChart<String, Number> createProgressChart() {
@@ -302,10 +389,9 @@ public class MyProgressView {
     }
 
     private VBox createTopSkillsPanel() {
-        Label title = new Label("Top Skills");
-        title.getStyleClass().add("my-progress-panel-title");
+        HBox title = sectionHeading("✦", "Top Skills");
         Label note = new Label(
-                "Ordered by recorded proficiency. No percentage score is stored."
+                "Recorded proficiency level; no percentage score is stored."
         );
         note.setWrapText(true);
         note.getStyleClass().add("my-progress-panel-note");
@@ -330,7 +416,7 @@ public class MyProgressView {
         fullSkillsRetryButton.setOnAction(event -> loadStudentSkills());
 
         VBox panel = new VBox(
-                12,
+                11,
                 title,
                 note,
                 overviewSkillsStatus,
@@ -342,7 +428,7 @@ public class MyProgressView {
                 "my-progress-panel",
                 "my-progress-top-skills-panel"
         );
-        panel.setMinWidth(190);
+        panel.setMinWidth(0);
         return panel;
     }
 
@@ -402,12 +488,16 @@ public class MyProgressView {
     private void addTab(
             HBox tabs,
             ToggleGroup group,
+            String iconText,
             String title,
             Parent content,
             StackPane tabContent,
             boolean selected) {
         ToggleButton button = new ToggleButton(title);
         button.getStyleClass().add("my-progress-tab");
+        Label icon = new Label(iconText);
+        icon.getStyleClass().add("my-progress-tab-icon");
+        button.setGraphic(icon);
         button.setToggleGroup(group);
         button.setSelected(selected);
         button.setOnAction(event -> tabContent.getChildren().setAll(content));
@@ -427,18 +517,35 @@ public class MyProgressView {
         }
         streakRequestInProgress = true;
         streakValue.setText("Loading...");
+        streakSummaryNote.setText("Loading study activity...");
+        streakDetailValue.setText("Loading...");
+        streakDetailNote.setText("Loading study activity...");
         dashboardApi.getStreak().whenComplete((streak, error) -> Platform.runLater(() -> {
             streakRequestInProgress = false;
             if (error != null || streak == null) {
                 streakValue.setText("Unavailable");
+                streakSummaryNote.setText("Study streak data couldn't be loaded.");
+                streakDetailValue.setText("Unavailable");
+                streakDetailNote.setText("Study streak data couldn't be loaded.");
                 return;
             }
-            streakValue.setText(streak.currentStreak() + " day"
-                    + (streak.currentStreak() == 1 ? "" : "s"));
-            Label note = (Label) ((VBox) streakValue.getParent()).getChildren().get(2);
-            note.setText("Longest: " + streak.longestStreak()
-                    + " day" + (streak.longestStreak() == 1 ? "" : "s")
-                    + (streak.lastStudyDate() == null ? "" : " · Last study: " + streak.lastStudyDate()));
+            String currentStreak = streak.currentStreak() + " day"
+                    + (streak.currentStreak() == 1 ? "" : "s");
+            streakValue.setText(currentStreak);
+            streakSummaryNote.setText(
+                    streak.longestStreak() + " day"
+                            + (streak.longestStreak() == 1 ? "" : "s")
+                            + " longest"
+            );
+            streakDetailValue.setText(currentStreak);
+            streakDetailNote.setText(
+                    "Longest: " + streak.longestStreak()
+                            + " day"
+                            + (streak.longestStreak() == 1 ? "" : "s")
+                            + (streak.lastStudyDate() == null
+                                    ? ""
+                                    : " · Last study: " + streak.lastStudyDate())
+            );
         }));
     }
 
@@ -456,8 +563,6 @@ public class MyProgressView {
                     if (error != null) {
                         overallValue.setText("Unavailable");
                         tasksDoneValue.setText("Unavailable");
-                        overallIndicator.setProgress(0);
-                        overallIndicatorValue.setText("—");
                         overviewStatus.setText(
                                 "Could not load your progress. " +
                                         DashboardApiService.userMessage(error)
@@ -469,7 +574,8 @@ public class MyProgressView {
                     }
                     if (summary == null
                             || !summary.path("overallProgress").isNumber()
-                            || !summary.path("completedTasks").isNumber()) {
+                            || !summary.path("completedTasks").isNumber()
+                            || !summary.path("totalTasks").isNumber()) {
                         overallValue.setText("Unavailable");
                         tasksDoneValue.setText("Unavailable");
                         overviewStatus.setText(
@@ -482,16 +588,10 @@ public class MyProgressView {
                     }
                     double percentage = summary.path("overallProgress").asDouble();
                     overallValue.setText(formatPercent(percentage));
-                    overallIndicatorValue.setText(
-                            formatPercent(percentage)
-                    );
-                    overallIndicator.setProgress(
-                            clampPercentage(percentage) / 100.0
-                    );
                     tasksDoneValue.setText(
-                            Integer.toString(
-                                    summary.path("completedTasks").asInt()
-                            )
+                            summary.path("completedTasks").asInt()
+                                    + " / "
+                                    + summary.path("totalTasks").asInt()
                     );
                     overviewStatus.setText("Latest data from your dashboard.");
                     overviewStatus.getStyleClass().remove(
@@ -684,6 +784,11 @@ public class MyProgressView {
         Label name = new Label(displayOr(skill.skillName(), "Unnamed skill"));
         name.setWrapText(true);
         name.getStyleClass().add("my-progress-skill-name");
+        HBox.setHgrow(name, Priority.ALWAYS);
+        Label icon = new Label(skillIconText(skill.skillName()));
+        icon.getStyleClass().add("my-progress-skill-icon");
+        HBox heading = new HBox(9, icon, name);
+        heading.setAlignment(Pos.CENTER_LEFT);
 
         Label proficiency = new Label(
                 MyProgressSupport.displayProficiency(skill.proficiency())
@@ -704,18 +809,74 @@ public class MyProgressView {
         badges.setAlignment(Pos.CENTER_LEFT);
 
         List<javafx.scene.Node> rowChildren = new ArrayList<>();
-        rowChildren.add(name);
+        rowChildren.add(heading);
         if (details && skill.skillCategory() != null
                 && !skill.skillCategory().isBlank()) {
             Label category = new Label(skill.skillCategory());
             category.getStyleClass().add("my-progress-skill-category");
             rowChildren.add(category);
         }
+        rowChildren.add(proficiencyMeter(skill.proficiency()));
         rowChildren.add(badges);
         VBox row = new VBox(7);
         row.getChildren().setAll(rowChildren);
         row.getStyleClass().add("my-progress-skill-row");
         return row;
+    }
+
+    private HBox proficiencyMeter(String proficiency) {
+        int level = switch (proficiency == null
+                ? ""
+                : proficiency.trim().toUpperCase(Locale.ROOT)) {
+            case "BEGINNER" -> 1;
+            case "INTERMEDIATE" -> 2;
+            case "ADVANCED" -> 3;
+            default -> 0;
+        };
+        HBox meter = new HBox(4);
+        meter.getStyleClass().add("my-progress-proficiency-meter");
+        for (int index = 0; index < 3; index++) {
+            Region segment = new Region();
+            segment.getStyleClass().add("my-progress-proficiency-segment");
+            if (index < level) {
+                segment.getStyleClass().add(
+                        "my-progress-proficiency-segment-filled"
+                );
+            }
+            meter.getChildren().add(segment);
+        }
+        Tooltip.install(
+                meter,
+                new Tooltip(
+                        "Recorded proficiency: "
+                                + MyProgressSupport.displayProficiency(proficiency)
+                                + ". Segments represent level, not a percentage."
+                )
+        );
+        return meter;
+    }
+
+    private String skillIconText(String skillName) {
+        if (skillName == null) {
+            return "✦";
+        }
+        String normalized = skillName.trim().toLowerCase(Locale.ROOT);
+        if (normalized.contains("react")) {
+            return "⚛";
+        }
+        if (normalized.contains("javascript") || normalized.equals("js")) {
+            return "JS";
+        }
+        if (normalized.equals("java") || normalized.startsWith("java ")) {
+            return "☕";
+        }
+        if (normalized.contains("python")) {
+            return "Py";
+        }
+        if (normalized.equals("sql") || normalized.contains("database")) {
+            return "DB";
+        }
+        return "✦";
     }
 
     private String proficiencyStyle(String proficiency) {

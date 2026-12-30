@@ -1,6 +1,7 @@
 package com.smartengineering.desktop.screens;
 
 import com.smartengineering.desktop.model.LearningResource;
+import com.smartengineering.desktop.model.SkillNavigationContext;
 
 import java.util.Comparator;
 import java.util.List;
@@ -9,6 +10,80 @@ import java.util.Locale;
 final class LearningResourcesSupport {
 
     private LearningResourcesSupport() {
+    }
+
+    static SkillMatch matchSkill(
+            List<LearningResource> resources,
+            SkillNavigationContext context) {
+        if (resources == null || context == null) {
+            return new SkillMatch(List.of(), List.of());
+        }
+        String name = normalizeSkill(context.skillName());
+        String code = normalizeSkill(context.skillCode());
+        String category = normalizeSkill(context.category());
+        List<LearningResource> exact = resources.stream()
+                .filter(resource -> resource != null)
+                .filter(resource -> matchesExactSkill(
+                        resource, context, name, code))
+                .toList();
+        List<LearningResource> alternatives = resources.stream()
+                .filter(resource -> resource != null)
+                .filter(resource -> !exact.contains(resource))
+                .filter(resource -> matchesAlternativeSkill(
+                        resource, name, code, category))
+                .toList();
+        return new SkillMatch(exact, alternatives);
+    }
+
+    private static boolean matchesExactSkill(
+            LearningResource resource,
+            SkillNavigationContext context,
+            String name,
+            String code) {
+        if (context.hasSkillId()
+                && resource.skillId() != null
+                && resource.skillId() == context.skillId()) {
+            return true;
+        }
+        if (!name.isEmpty()
+                && name.equals(normalizeSkill(resource.skillName()))) {
+            return true;
+        }
+        return !code.isEmpty()
+                && (code.equals(normalizeSkill(resource.skillCode()))
+                || code.equals(normalizeSkill(resource.subjectCode())));
+    }
+
+    private static boolean matchesAlternativeSkill(
+            LearningResource resource,
+            String name,
+            String code,
+            String category) {
+        String resourceText = normalizeSkill(
+                resource.resourceTitle() + " " + resource.description()
+        );
+        if (!name.isEmpty()
+                && (resourceText.contains(name)
+                || normalizeSkill(resource.skillName()).contains(name)
+                || normalizeSkill(resource.subjectName()).contains(name))) {
+            return true;
+        }
+        if (!code.isEmpty()
+                && (normalizeSkill(resource.skillCode()).contains(code)
+                || normalizeSkill(resource.subjectCode()).contains(code))) {
+            return true;
+        }
+        return !category.isEmpty()
+                && (normalizeSkill(resource.skillCategory()).equals(category)
+                || normalizeSkill(resource.subjectName()).equals(category));
+    }
+
+    private static String normalizeSkill(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "");
     }
 
     static List<LearningResource> filterResources(
@@ -87,34 +162,29 @@ final class LearningResourcesSupport {
     }
 
     static Category categoryOf(LearningResource resource) {
+        if (resource == null) {
+            return Category.OTHERS;
+        }
         String type = normalize(resource.resourceType());
         String content = normalize(resource.resourceTitle()) + " "
                 + normalize(resource.description());
 
-        if (type.contains("course")) {
-            return Category.ONLINE_COURSES;
-        }
-        if (type.contains("documentation")
-                || type.equals("docs")
-                || type.equals("pdf")
-                || type.equals("document")) {
-            return Category.DOCUMENTATION;
-        }
-        if (type.contains("book")
-                || containsAny(content, "book", "books", "article",
-                        "articles", "journal")) {
-            return Category.BOOKS_ARTICLES;
-        }
         if (type.contains("video")) {
-            return Category.VIDEO_LECTURES;
+            return Category.VIDEOS;
+        }
+        if (isEbook(type, content)) {
+            return Category.EBOOKS;
+        }
+        if (isNotes(type, content)) {
+            return Category.NOTES;
         }
         if (isPractice(resource)) {
-            return Category.PRACTICE_MATERIALS;
+            return Category.PRACTICE_SITES;
         }
-        if (isTutorial(resource)) {
-            return Category.TUTORIALS;
+        if (isTool(resource)) {
+            return Category.TOOLS;
         }
-        return Category.ALL_RESOURCES;
+        return Category.OTHERS;
     }
 
     static String displayStatus(String status) {
@@ -130,28 +200,31 @@ final class LearningResourcesSupport {
     private static boolean matchesCategory(
             LearningResource resource,
             Category category) {
-        return switch (category) {
-            case ALL_RESOURCES -> true;
-            case VIDEO_LECTURES -> isType(resource, "video")
-                    || isType(resource, "video lecture");
-            case ONLINE_COURSES -> isType(resource, "course")
-                    || isType(resource, "online course");
-            case DOCUMENTATION -> isType(resource, "documentation")
-                    || isType(resource, "docs")
-                    || isType(resource, "pdf")
-                    || isType(resource, "document");
-            case TUTORIALS -> isTutorial(resource);
-            case BOOKS_ARTICLES -> isType(resource, "book")
-                    || containsAny(resourceText(resource),
-                            "book", "books", "article", "articles", "journal");
-            case PRACTICE_MATERIALS -> isPractice(resource);
-        };
+        return category == Category.ALL_RESOURCES
+                || categoryOf(resource) == category;
     }
 
-    private static boolean isTutorial(LearningResource resource) {
-        return isType(resource, "tutorial")
-                || containsAny(resourceText(resource),
-                        "tutorial", "tutorials", "walkthrough", "how to");
+    private static boolean isEbook(String type, String content) {
+        return type.contains("ebook")
+                || type.contains("e-book")
+                || type.equals("book")
+                || type.equals("books")
+                || containsAny(content,
+                        "ebook", "e-book", "book", "books", "article",
+                        "articles", "journal");
+    }
+
+    private static boolean isNotes(String type, String content) {
+        return type.equals("note")
+                || type.equals("notes")
+                || type.equals("pdf")
+                || type.equals("document")
+                || type.equals("documentation")
+                || type.equals("doc")
+                || type.equals("docs")
+                || containsAny(content,
+                        "notes", "note", "documentation", "document",
+                        "handout", "reference guide");
     }
 
     private static boolean isPractice(LearningResource resource) {
@@ -160,6 +233,14 @@ final class LearningResourcesSupport {
                         "practice", "exercise", "exercises", "problem set",
                         "problem sets", "coding challenge", "coding challenges",
                         "quiz", "quizzes");
+    }
+
+    private static boolean isTool(LearningResource resource) {
+        return isType(resource, "tool")
+                || isType(resource, "tools")
+                || containsAny(resourceText(resource),
+                        "tool", "tools", "software", "calculator", "ide",
+                        "cad", "simulation");
     }
 
     private static boolean isType(
@@ -193,12 +274,12 @@ final class LearningResourcesSupport {
 
     enum Category {
         ALL_RESOURCES("▦", "All Resources"),
-        VIDEO_LECTURES("▶", "Video Lectures"),
-        ONLINE_COURSES("♟", "Online Courses"),
-        DOCUMENTATION("▤", "Documentation"),
-        TUTORIALS("</>", "Tutorials"),
-        BOOKS_ARTICLES("▣", "Books & Articles"),
-        PRACTICE_MATERIALS("✎", "Practice Materials");
+        NOTES("▤", "Notes"),
+        VIDEOS("▶", "Videos"),
+        EBOOKS("▣", "E-Books"),
+        PRACTICE_SITES("✎", "Practice Sites"),
+        TOOLS("⚒", "Tools"),
+        OTHERS("•••", "Others");
 
         private final String icon;
         private final String label;
@@ -215,6 +296,11 @@ final class LearningResourcesSupport {
         String label() {
             return label;
         }
+    }
+
+    record SkillMatch(
+            List<LearningResource> exact,
+            List<LearningResource> alternatives) {
     }
 
     enum SortOrder {

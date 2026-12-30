@@ -13,6 +13,7 @@ public record Roadmap(
         List<Item> items
 ) {
     public record Item(
+            int itemId,
             String itemTitle,
             String itemDescription,
             int sequenceOrder,
@@ -20,6 +21,16 @@ public record Roadmap(
             String targetDate,
             Skill skill
     ) {
+        public Item(
+                String itemTitle,
+                String itemDescription,
+                int sequenceOrder,
+                String status,
+                String targetDate,
+                Skill skill) {
+            this(0, itemTitle, itemDescription, sequenceOrder,
+                    status, targetDate, skill);
+        }
     }
 
     public record Skill(

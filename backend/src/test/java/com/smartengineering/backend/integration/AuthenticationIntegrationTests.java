@@ -138,6 +138,33 @@ class AuthenticationIntegrationTests extends ApiIntegrationTestSupport {
                 send(loggedIn.token(), "GET", dashboardPath, null).statusCode()
         );
         assertEquals(
+                200,
+                send(
+                        loggedIn.token(),
+                        "GET",
+                        "/api/roadmaps/user/" + loggedIn.userId(),
+                        null
+                ).statusCode()
+        );
+        assertEquals(
+                200,
+                send(
+                        loggedIn.token(),
+                        "GET",
+                        "/api/resources/user/" + loggedIn.userId(),
+                        null
+                ).statusCode()
+        );
+        assertEquals(
+                404,
+                send(
+                        loggedIn.token(),
+                        "GET",
+                        "/api/roadmaps/user/" + (loggedIn.userId() + 1),
+                        null
+                ).statusCode()
+        );
+        assertEquals(
                 204,
                 send(
                         loggedIn.token(),

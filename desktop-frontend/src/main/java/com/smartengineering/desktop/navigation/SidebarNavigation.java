@@ -21,6 +21,8 @@ public class SidebarNavigation extends VBox {
     private final EnumMap<Screen, Button> navigationButtons =
             new EnumMap<>(Screen.class);
     private Button selectedButton;
+    private Label motivationTitle;
+    private Label motivationText;
 
     public SidebarNavigation(
             Consumer<Screen> onNavigate,
@@ -34,7 +36,7 @@ public class SidebarNavigation extends VBox {
         setMinWidth(220);
         getStyleClass().add("sidebar");
 
-        StackPane brandMark = new StackPane(new Label("◆"));
+        StackPane brandMark = new StackPane(new Label("🎓"));
         brandMark.getStyleClass().add("brand-mark");
         Label logo = new Label("Smart Engineering\nRoadmap");
         logo.getStyleClass().add("brand-name");
@@ -44,6 +46,14 @@ public class SidebarNavigation extends VBox {
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.getStyleClass().add("brand");
 
+        motivationTitle = new Label("You're doing great!");
+        motivationTitle.getStyleClass().add("sidebar-motivation-title");
+        motivationText = new Label(
+                "Keep learning to achieve your goals. ✨"
+        );
+        motivationText.setWrapText(true);
+        motivationText.getStyleClass().add("sidebar-motivation-text");
+
         VBox menu = new VBox(3);
         for (Screen screen : Screen.values()) {
             addMenuButton(menu, screen);
@@ -51,6 +61,26 @@ public class SidebarNavigation extends VBox {
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        VBox motivation = new VBox(6);
+        motivation.getStyleClass().add("sidebar-motivation");
+        Label rocket = new Label("🚀");
+        rocket.getStyleClass().add("sidebar-motivation-rocket");
+        HBox motivationHeading = new HBox(8, rocket, motivationTitle);
+        motivationHeading.setAlignment(Pos.CENTER_LEFT);
+        motivation.getChildren().addAll(motivationHeading, motivationText);
+
+        HBox weather = new HBox(8);
+        weather.getStyleClass().add("sidebar-weather");
+        Label weatherIcon = new Label("☁");
+        weatherIcon.getStyleClass().add("sidebar-weather-icon");
+        VBox weatherText = new VBox(2,
+                new Label("23°C"),
+                new Label("Partly cloudy")
+        );
+        weatherText.getChildren().forEach(node ->
+                node.getStyleClass().add("sidebar-weather-text"));
+        weather.getChildren().addAll(weatherIcon, weatherText);
 
         Label footerNote = new Label("Plan • Learn • Achieve");
         footerNote.setWrapText(true);
@@ -69,7 +99,9 @@ public class SidebarNavigation extends VBox {
                 brand,
                 menu,
                 spacer,
+                motivation,
                 logoutButton,
+                weather,
                 footer
         );
     }
@@ -101,16 +133,37 @@ public class SidebarNavigation extends VBox {
             );
         }
         selectButton(button);
+        updateMotivation(screen);
     }
 
     private void selectButton(Button button) {
         if (selectedButton != null) {
             selectedButton.getStyleClass().remove("nav-button-active");
         }
-
         selectedButton = button;
         if (!selectedButton.getStyleClass().contains("nav-button-active")) {
             selectedButton.getStyleClass().add("nav-button-active");
+        }
+    }
+
+    private void updateMotivation(Screen screen) {
+        if (motivationTitle == null || motivationText == null) {
+            return;
+        }
+        if (screen == Screen.CAREER_EXPLORATION) {
+            motivationTitle.setText("Explore • Learn • Grow");
+            motivationText.setText("Your dream career is just a roadmap away. ✨");
+        } else if (screen == Screen.STUDENT_PROFILE) {
+            motivationTitle.setText("You're doing great!");
+            motivationText.setText(
+                    "Keep learning to achieve your goals. ✨"
+            );
+        } else if (screen == Screen.DASHBOARD) {
+            motivationTitle.setText("Plan • Learn • Achieve");
+            motivationText.setText("Every small step builds your future.");
+        } else {
+            motivationTitle.setText("Keep moving forward!");
+            motivationText.setText("Your next milestone is closer than you think.");
         }
     }
 

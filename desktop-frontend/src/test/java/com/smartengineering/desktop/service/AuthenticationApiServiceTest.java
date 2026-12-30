@@ -47,6 +47,18 @@ class AuthenticationApiServiceTest {
     private final AtomicReference<String> authenticationResponseBody =
             new AtomicReference<>();
 
+    @Test
+    void identifiesWrappedInvalidSessionErrorsForScreenNavigation() {
+        assertTrue(AuthenticationApiService.isInvalidSessionError(
+                new java.util.concurrent.CompletionException(
+                        new AuthenticationApiService.InvalidSessionException()
+                )
+        ));
+        assertFalse(AuthenticationApiService.isInvalidSessionError(
+                new IOException("Backend unavailable")
+        ));
+    }
+
     @BeforeEach
     void setUp() throws IOException {
         authenticationResponseBody.set("""

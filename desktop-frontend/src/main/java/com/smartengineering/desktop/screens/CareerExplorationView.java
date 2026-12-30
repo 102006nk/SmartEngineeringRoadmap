@@ -18,6 +18,7 @@ import java.util.Map;
 
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -43,6 +44,7 @@ public class CareerExplorationView {
     private final CareerApiService apiService;
     private final RoadmapApiService roadmapApiService;
     private final AiApiService aiApi;
+    private final AuthSession session;
     private final BorderPane root;
     private final VBox browseView;
     private final ScrollPane browseScrollPane;
@@ -91,6 +93,7 @@ public class CareerExplorationView {
     private List<Career> careers = List.of();
 
     public CareerExplorationView(AuthSession session) {
+        this.session = session;
         apiService = new CareerApiService();
         roadmapApiService = new RoadmapApiService(session);
         aiApi = new AiApiService(session);
@@ -182,13 +185,19 @@ public class CareerExplorationView {
     }
 
     private void buildBrowseView() {
+        Label icon = new Label("⌖");
+        icon.getStyleClass().add("career-heading-icon");
         Label heading = new Label("Career Exploration");
         heading.getStyleClass().add("career-page-title");
         Label description = new Label("Discover your ideal career path in Engineering");
         description.setWrapText(true);
         description.getStyleClass().add("career-page-subtitle");
 
-        HBox pageHeader = new HBox(12, new VBox(4, heading, description));
+        HBox titleBlock = new HBox(12, icon, new VBox(4, heading, description));
+        titleBlock.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titleBlock, Priority.ALWAYS);
+        HBox assistantCard = createAssistantGreetingCard();
+        HBox pageHeader = new HBox(18, titleBlock, assistantCard);
         pageHeader.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         pageHeader.getStyleClass().add("career-page-header");
 
@@ -202,7 +211,10 @@ public class CareerExplorationView {
         sectionHeader.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         HBox.setHgrow(sectionTitle, Priority.ALWAYS);
 
-        HBox searchControls = new HBox(8, searchField, clearSearchButton);
+        Label searchIcon = new Label("⌕");
+        searchIcon.getStyleClass().add("career-search-icon");
+        HBox searchControls = new HBox(8, searchIcon, searchField,
+                clearSearchButton);
         searchControls.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         searchControls.getStyleClass().add("career-search-controls");
         HBox.setHgrow(searchField, Priority.ALWAYS);
@@ -210,8 +222,7 @@ public class CareerExplorationView {
         HBox resultsRow = new HBox(resultCountLabel);
         resultsRow.getStyleClass().add("career-result-row");
 
-        browseView.getChildren().addAll(
-                pageHeader,
+        VBox mainContainer = new VBox(16,
                 createHeroBanner(),
                 searchControls,
                 categoryFilters,
@@ -222,6 +233,43 @@ public class CareerExplorationView {
                 noResultsLabel,
                 paginationControls
         );
+        mainContainer.getStyleClass().add("career-main-container");
+        browseView.getChildren().addAll(pageHeader, mainContainer);
+    }
+
+    private HBox createAssistantGreetingCard() {
+        Label bot = new Label("AI");
+        bot.getStyleClass().add("career-assistant-bot");
+        Label greeting = new Label(
+                "Hello " + displayOr(session.name(), "Student") + "! "
+        );
+        greeting.getStyleClass().add("career-assistant-greeting");
+        Label prompt = new Label("Need career guidance?");
+        prompt.getStyleClass().add("career-assistant-prompt");
+        Button ask = new Button("Ask AI →");
+        ask.getStyleClass().add("career-assistant-button");
+        ask.setOnAction(event ->
+                AiFeatureDialogs.showAssistantDialog(
+                        root,
+                        aiApi,
+                        null,
+                        session.name()
+                ));
+        VBox text = new VBox(2, greeting, prompt, ask);
+        HBox card = new HBox(10, bot, text);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.getStyleClass().add("career-assistant-card");
+        card.setOnMouseClicked(event -> {
+            if (event.getTarget() != ask) {
+                AiFeatureDialogs.showAssistantDialog(
+                        root,
+                        aiApi,
+                        null,
+                        session.name()
+                );
+            }
+        });
+        return card;
     }
 
     private void buildCategoryFilters() {

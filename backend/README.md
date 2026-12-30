@@ -291,8 +291,11 @@ $generator.GetBytes($bytes)
 
 The desktop reads `GOOGLE_OAUTH_CLIENT_ID` directly from its process
 environment. Spring reads the same environment variable as the configured
-Google ID-token audience. The desktop client defaults to `http://localhost:8080`;
-set `ROADMAP_API_URL` to override it. `MYSQL_URL`, `MYSQL_USER`, and
+Google ID-token audience. The backend listens on port 8080 by default; set
+`SERVER_PORT` in the backend process environment to use another port. The
+desktop client defaults to `http://localhost:8080`; set `ROADMAP_API_URL` in
+the desktop process environment to the matching `http://localhost:<port>` when
+using an alternate local port. `MYSQL_URL`, `MYSQL_USER`, and
 `MYSQL_PASSWORD` are accepted as fallback database settings.
 
 ## Google sign-in configuration
